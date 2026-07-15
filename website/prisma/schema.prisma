@@ -1,0 +1,257 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum MogiFormat {
+  FFA
+  TEAMS_2
+  TEAMS_3
+  TEAMS_4
+  TEAMS_6
+}
+
+enum AdminRole {
+  OWNER
+  MOGI_UPDATER
+}
+
+enum SeasonCategory {
+  RT
+  CT
+  TT
+}
+
+model AdminAccount {
+  id                String    @id @default(cuid())
+  usernameHash      String    @unique
+  usernameEncrypted String?
+  passwordHash      String
+  role              AdminRole @default(MOGI_UPDATER)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model Player {
+  id               String                  @id @default(cuid())
+  name             String                  @unique
+  discordId        String?                 @unique
+  countryCode      String?
+  mmr              Int                     @default(1000)
+  peakMmr          Int                     @default(1000)
+  isActive         Boolean                 @default(true)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  mogiPlayers      MogiPlayer[]
+  mmrAdjustments   MmrAdjustment[]
+  seasonPlacements PlayerSeasonPlacement[]
+
+  @@index([mmr])
+}
+
+model Season {
+  id                     String                  @id @default(cuid())
+  name                   String
+  category               SeasonCategory          @default(RT)
+  startDate              DateTime                @default(now())
+  endDate                DateTime?
+  isActive               Boolean                 @default(false)
+  usesExplicitPlayerBase Boolean                 @default(false)
+  startingMmr            Int                     @default(1000)
+  minimumMmr             Int                     @default(-2000)
+  createdAt              DateTime                @default(now())
+  mogis                  Mogi[]
+  rankTiers              SeasonRankTier[]
+  placementRules         SeasonPlacementRule[]
+  mmrFormula             SeasonMmrFormula?
+  mmrAdjustments         MmrAdjustment[]
+  playerPlacements       PlayerSeasonPlacement[]
+
+  @@index([isActive])
+  @@index([category, isActive])
+}
+
+model PlayerSeasonPlacement {
+  id        String   @id @default(cuid())
+  seasonId  String
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  playerId  String
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  mmr       Int
+  source    String   @default("MANUAL")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([seasonId, playerId])
+  @@index([seasonId])
+  @@index([playerId])
+}
+
+model SeasonPlacementRule {
+  id           String   @id @default(cuid())
+  seasonId     String
+  season       Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  rankName     String
+  minScore     Int
+  maxScore     Int?
+  placementMmr Int?
+  position     Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([seasonId, position])
+  @@index([seasonId])
+}
+
+model MmrAdjustment {
+  id         String   @id @default(cuid())
+  seasonId   String
+  season     Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  playerId   String
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  amount     Int
+  mmrBefore  Int
+  mmrAfter   Int
+  reason     String?
+  adjustedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([seasonId])
+  @@index([playerId])
+  @@index([adjustedAt])
+  @@index([seasonId, playerId])
+}
+
+model DiscordMogiSubmission {
+  id                     String         @id @default(cuid())
+  status                 String         @default("PENDING")
+  seasonCategory         SeasonCategory @default(RT)
+  submittedByDiscordId   String
+  submittedFromChannelId String?
+  tableText              String
+  tableImage             Bytes?
+  tier                   String?
+  raceCount              Int            @default(12)
+  roomNumber             Int?
+  notes                  String?
+  staffMessageId         String?
+  mogiId                 String?
+  approvedByDiscordId    String?
+  approvedAt             DateTime?
+  rejectedByDiscordId    String?
+  rejectedAt             DateTime?
+  error                  String?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  @@index([status])
+  @@index([seasonCategory])
+  @@index([submittedByDiscordId])
+  @@index([createdAt])
+}
+
+model SeasonMmrFormula {
+  id                   String   @id @default(cuid())
+  seasonId             String   @unique
+  season               Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  soloBaseline         Float    @default(19)
+  duoBaseline          Float    @default(39)
+  trioBaseline         Float    @default(59)
+  fourPlayerBaseline   Float    @default(79)
+  fivePlayerBaseline   Float    @default(89)
+  sixPlayerBaseline    Float    @default(99)
+  soloScaling          Float    @default(2.1)
+  duoScaling           Float    @default(3)
+  trioScaling          Float    @default(3.2)
+  fourPlayerScaling    Float    @default(3.35)
+  fivePlayerScaling    Float    @default(3.475)
+  sixPlayerScaling     Float    @default(3.5)
+  useAverageTeamRating Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([seasonId])
+}
+
+model SeasonRankTier {
+  id        String   @id @default(cuid())
+  seasonId  String
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  name      String
+  minMmr    Int
+  color     String
+  icon      String?
+  position  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([seasonId, position])
+  @@index([seasonId])
+  @@index([minMmr])
+}
+
+model Mogi {
+  id         String     @id @default(cuid())
+  seasonId   String
+  season     Season     @relation(fields: [seasonId], references: [id])
+  format     MogiFormat
+  tier       String?
+  roomNumber Int?
+  playedAt   DateTime   @default(now())
+  raceCount  Int        @default(12)
+  notes      String?
+  sourceText String?
+  tableImage Bytes?
+  createdAt  DateTime   @default(now())
+  teams      MogiTeam[]
+
+  @@index([seasonId])
+  @@index([playedAt])
+}
+
+model MogiTeam {
+  id      String       @id @default(cuid())
+  mogiId  String
+  mogi    Mogi         @relation(fields: [mogiId], references: [id], onDelete: Cascade)
+  tag     String?
+  score   Int
+  rank    Int
+  isTied  Boolean      @default(false)
+  players MogiPlayer[]
+
+  @@index([mogiId])
+}
+
+model MogiPlayer {
+  id           String   @id @default(cuid())
+  mogiTeamId   String
+  mogiTeam     MogiTeam @relation(fields: [mogiTeamId], references: [id], onDelete: Cascade)
+  playerId     String
+  player       Player   @relation(fields: [playerId], references: [id])
+  raceScores   String
+  score        Int
+  mmrBefore    Int
+  mmrAfter     Int
+  mmrChange    Int
+  slotIndex    Int?
+  isSubstitute Boolean  @default(false)
+  subInRace    Int?
+  subOutRace   Int?
+  subPenalty   Int      @default(0)
+  didNotFinish Boolean  @default(false)
+
+  @@unique([mogiTeamId, playerId])
+  @@index([playerId])
+  @@index([mogiTeamId, slotIndex])
+}
