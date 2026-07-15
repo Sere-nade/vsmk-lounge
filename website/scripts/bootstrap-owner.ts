@@ -46,35 +46,28 @@ async function main() {
   const prisma = new PrismaClient({ adapter });
 
   try {
-    const existingOwner = await prisma.adminAccount.findFirst({
-      where: { role: "OWNER", isActive: true },
-      select: { id: true },
-    });
-    if (existingOwner) {
-      console.log("An active owner already exists; skipping owner bootstrap.");
-      return;
-    }
-
     const normalizedUsername = normalizeUsername(username);
+    const usernameHash = createHash("sha256").update(normalizedUsername).digest("hex");
+    const usernameEncrypted = encryptUsername(username, sessionSecret);
+    const passwordHash = await bcrypt.hash(password, 12);
+
     await prisma.adminAccount.upsert({
-      where: {
-        usernameHash: createHash("sha256").update(normalizedUsername).digest("hex"),
-      },
+      where: { usernameHash },
       create: {
-        usernameHash: createHash("sha256").update(normalizedUsername).digest("hex"),
-        usernameEncrypted: encryptUsername(username, sessionSecret),
-        passwordHash: await bcrypt.hash(password, 12),
+        usernameHash,
+        usernameEncrypted,
+        passwordHash,
         role: "OWNER",
         isActive: true,
       },
       update: {
-        usernameEncrypted: encryptUsername(username, sessionSecret),
-        passwordHash: await bcrypt.hash(password, 12),
+        usernameEncrypted,
+        passwordHash,
         role: "OWNER",
         isActive: true,
       },
     });
-    console.log("Initial owner created.");
+    console.log("Initial owner account is ready.");
   } finally {
     await prisma.$disconnect();
   }
