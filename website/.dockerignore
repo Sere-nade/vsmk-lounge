@@ -1,0 +1,12 @@
+.git
+.next
+node_modules
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.db.*
+*.log
+*.tsbuildinfo
+dev.db.backup*

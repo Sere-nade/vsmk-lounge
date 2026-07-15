@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { format as formatDate } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { categoryLabel, normalizeSeasonCategory } from "@/lib/season-categories";
 
 export default async function SeasonsPage() {
+  await connection();
+
   const seasons = await prisma.season.findMany({
     orderBy: { startDate: "desc" },
     include: { _count: { select: { mogis: true } } },
