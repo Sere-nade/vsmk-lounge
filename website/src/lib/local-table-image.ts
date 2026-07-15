@@ -156,6 +156,7 @@ function dateLabel(date: Date): string {
 }
 
 let embeddedFontCssCache: string | null = null;
+let placementIconDataCache: string[] | null = null;
 
 function embeddedFontCss(): string {
   if (embeddedFontCssCache) return embeddedFontCssCache;
@@ -183,6 +184,17 @@ function embeddedFontCss(): string {
     }
   `;
   return embeddedFontCssCache;
+}
+
+function placementIconData(): string[] {
+  if (placementIconDataCache) return placementIconDataCache;
+
+  const assetsDirectory = join(process.cwd(), "public", "table-assets");
+  placementIconDataCache = ["1st.png", "2nd.png", "3rd.png"].map((name) => {
+    const encoded = readFileSync(join(assetsDirectory, name)).toString("base64");
+    return `data:image/png;base64,${encoded}`;
+  });
+  return placementIconDataCache;
 }
 
 async function getBrowser(executablePath: string): Promise<Browser> {
@@ -232,6 +244,7 @@ export async function generateLocalTableImage({
   const startedAt = performance.now();
   const teams = parseTableText(tableText);
   const exactRaceCount = raceCount ?? inferredRaceCount(teams);
+  const [firstIcon, secondIcon, thirdIcon] = placementIconData();
   const browser = await getBrowser(browserExecutable);
   const context = await browser.newContext({ viewport: { height: 900, width: 1280 } });
 
@@ -243,13 +256,21 @@ export async function generateLocalTableImage({
         ${embeddedFontCss()}
         html,body{margin:0;background:#000;overflow:hidden}
         canvas{display:block}
-      </style></head><body><canvas id="table"></canvas></body></html>`,
+      </style></head><body>
+        <img hidden id="rank-1" src="${firstIcon}" alt="">
+        <img hidden id="rank-2" src="${secondIcon}" alt="">
+        <img hidden id="rank-3" src="${thirdIcon}" alt="">
+        <canvas id="table"></canvas>
+      </body></html>`,
       { timeout: 10_000, waitUntil: "load" }
     );
     await page.evaluate(async () => {
       await Promise.all([
         document.fonts.load('900 30px "Roboto"', "Player Name"),
         document.fonts.load('400 30px "Rubik Mono One"', "1234567890"),
+        ...Array.from(document.querySelectorAll<HTMLImageElement>('img[id^="rank-"]')).map(
+          (image) => image.decode()
+        ),
       ]);
       await document.fonts.ready;
 
@@ -269,8 +290,11 @@ export async function generateLocalTableImage({
       ({ date, suppliedRaceCount, tableTeams }) => {
         type CanvasTeam = RenderTeam & {
           background: string;
+          colorValue: number;
           height: number;
+          hue: number;
           rank: number;
+          saturation: number;
           score: number;
           scoreBeforePenalty: number;
           top: number;
@@ -301,21 +325,64 @@ export async function generateLocalTableImage({
             .join("")}`;
         };
 
-        const teamColor = (team: RenderTeam, used: number[]): string => {
+        const hexToHsv = (hex: string): { h: number; s: number; v: number } => {
+          const red = Number.parseInt(hex.slice(1, 3), 16) / 255;
+          const green = Number.parseInt(hex.slice(3, 5), 16) / 255;
+          const blue = Number.parseInt(hex.slice(5, 7), 16) / 255;
+          const maximum = Math.max(red, green, blue);
+          const minimum = Math.min(red, green, blue);
+          const delta = maximum - minimum;
+          let hue = 0;
+          if (delta > 0) {
+            if (maximum === red) hue = ((green - blue) / delta) % 6;
+            else if (maximum === green) hue = (blue - red) / delta + 2;
+            else hue = (red - green) / delta + 4;
+            hue /= 6;
+            if (hue < 0) hue += 1;
+          }
+          return { h: hue, s: maximum === 0 ? 0 : delta / maximum, v: maximum };
+        };
+
+        const teamColor = (
+          team: RenderTeam,
+          used: number[]
+        ): Pick<CanvasTeam, "background" | "colorValue" | "hue" | "saturation"> => {
           const explicit = escapeColor(team.color);
-          if (explicit) return explicit;
+          if (explicit) {
+            const hsv = hexToHsv(explicit);
+            return {
+              background: explicit,
+              colorValue: hsv.v,
+              hue: hsv.h,
+              saturation: hsv.s,
+            };
+          }
 
           let hash = 122;
           for (const character of team.tag.toLowerCase()) {
             if (character !== " ") hash += character.charCodeAt(0) * 12;
           }
-          hash %= 256;
           while (used.some((other) => ((Math.abs(hash - other) + 256) % 256) < 10)) {
-            hash = (hash + 10) % 256;
+            hash += 10;
           }
+          hash %= 256;
           used.push(hash);
-          const saturation = team.tag === "FFA" ? 0.55 : 0.8;
-          return hsvToHex(hash / 256, saturation, 1);
+          const saturation =
+            team.tag === ""
+              ? 0
+              : 0.1 +
+                (hash >= 150 && hash <= 215
+                  ? hash >= 165 && hash <= 200
+                    ? 0.4
+                    : 0.6
+                  : 0.8);
+          const hue = hash / 256;
+          return {
+            background: hsvToHex(hue, saturation, 1),
+            colorValue: 1,
+            hue,
+            saturation,
+          };
         };
 
         const ordinal = (rank: number): string => {
@@ -351,82 +418,18 @@ export async function generateLocalTableImage({
           context.fill();
         };
 
-        const drawCrown = (
-          context: CanvasRenderingContext2D,
-          x: number,
-          y: number,
-          size: number
-        ) => {
-          context.save();
-          context.translate(x - size / 2, y - size / 2);
-          context.fillStyle = "#ffdc16";
-          context.strokeStyle = "#171717";
-          context.lineWidth = Math.max(1.5, size * 0.055);
-          context.beginPath();
-          context.moveTo(size * 0.08, size * 0.28);
-          context.lineTo(size * 0.28, size * 0.5);
-          context.lineTo(size * 0.5, size * 0.18);
-          context.lineTo(size * 0.72, size * 0.5);
-          context.lineTo(size * 0.92, size * 0.28);
-          context.lineTo(size * 0.82, size * 0.78);
-          context.lineTo(size * 0.18, size * 0.78);
-          context.closePath();
-          context.fill();
-          context.stroke();
-          context.fillStyle = "#ff3c3c";
-          for (const point of [0.29, 0.5, 0.71]) {
-            context.beginPath();
-            context.arc(size * point, size * 0.65, size * 0.055, 0, Math.PI * 2);
-            context.fill();
-          }
-          context.restore();
-        };
-
-        const drawMedal = (
+        const drawPlacementIcon = (
           context: CanvasRenderingContext2D,
           rank: number,
           x: number,
           y: number,
           size: number
         ) => {
-          if (rank === 1) {
-            drawCrown(context, x, y, size);
-            return;
+          const image = document.querySelector<HTMLImageElement>(`#rank-${rank}`);
+          if (!image || !image.complete || image.naturalWidth === 0) {
+            throw new Error(`Placement icon ${rank} is unavailable.`);
           }
-
-          const color = rank === 2 ? "#d8e5e8" : "#d76b2b";
-          context.save();
-          context.translate(x, y);
-          context.fillStyle = rank === 2 ? "#3ec5ea" : "#41d95b";
-          context.strokeStyle = "#151515";
-          context.lineWidth = Math.max(1.5, size * 0.05);
-          context.beginPath();
-          context.moveTo(-size * 0.36, -size * 0.42);
-          context.lineTo(-size * 0.08, size * 0.05);
-          context.lineTo(-size * 0.25, size * 0.18);
-          context.lineTo(-size * 0.52, -size * 0.32);
-          context.closePath();
-          context.fill();
-          context.stroke();
-          context.beginPath();
-          context.moveTo(size * 0.36, -size * 0.42);
-          context.lineTo(size * 0.08, size * 0.05);
-          context.lineTo(size * 0.25, size * 0.18);
-          context.lineTo(size * 0.52, -size * 0.32);
-          context.closePath();
-          context.fill();
-          context.stroke();
-          context.fillStyle = color;
-          context.beginPath();
-          context.arc(0, size * 0.14, size * 0.3, 0, Math.PI * 2);
-          context.fill();
-          context.stroke();
-          context.fillStyle = "#202020";
-          context.font = `900 ${Math.round(size * 0.32)}px Roboto, Arial, sans-serif`;
-          context.textAlign = "center";
-          context.textBaseline = "middle";
-          context.fillText(String(rank), 0, size * 0.15);
-          context.restore();
+          context.drawImage(image, x - size / 2, y - size / 2, size, size);
         };
 
         const sourceTeams = tableTeams.map((team) => ({
@@ -446,7 +449,7 @@ export async function generateLocalTableImage({
           (team, index) =>
             ({
               ...team,
-              background: teamColor(team, usedColors),
+              ...teamColor(team, usedColors),
               height: 0,
               rank: ranks[index],
               top: 0,
@@ -483,11 +486,17 @@ export async function generateLocalTableImage({
         context.textAlign = "center";
         context.textBaseline = "middle";
         context.fillStyle = "#fff";
-        context.font = `900 ${Math.round(headerHeight * 0.63)}px Roboto, Arial, sans-serif`;
+        const headerFontSize = headerHeight * 0.65;
+        context.font = `900 ${headerFontSize}px Roboto, Verdana, sans-serif`;
         const raceText = suppliedRaceCount
-          ? `   •   ${suppliedRaceCount} race${suppliedRaceCount === 1 ? "" : "s"}`
+          ? `    •    ${suppliedRaceCount} race${suppliedRaceCount === 1 ? "" : "s"}`
           : "";
-        context.fillText(`${date}${raceText}`, width / 2, headerHeight / 2 + 1, width - 230);
+        context.fillText(
+          `${date}${raceText}`,
+          width / 2,
+          headerHeight / 2 + headerFontSize * 0.1,
+          width
+        );
         context.fillStyle = "#777";
         context.font = `700 ${Math.round(headerHeight * 0.38)}px Roboto, Arial, sans-serif`;
         context.textAlign = "right";
@@ -512,9 +521,11 @@ export async function generateLocalTableImage({
         const showTeamRanks = teams.length > 1;
         const teamRankWidth = showTeamRanks ? column * 4 : 0;
         const teamNameWidth = (showTeamRanks ? 16 : 20) * column;
+        const teamNameX = teamRankWidth + teamNameWidth / 2;
         const playerX = teamRankWidth + teamNameWidth;
         const playerWidth = width - 40 * column;
-        const teamScoreX = playerX + playerWidth + 10 * column;
+        const teamScoreWidth = column * 20;
+        const teamScoreX = playerX + playerWidth + teamScoreWidth / 2;
         const playerColumns = 16 + scoreColumns * 4;
         const playerColumn = playerWidth / playerColumns;
         const playerNameWidth = playerColumn * 13;
@@ -523,52 +534,96 @@ export async function generateLocalTableImage({
         const playerScoreX = playerNameWidth + playerScoreWidth / 2;
         const playerRankX =
           playerNameWidth + playerScoreWidth * scoreColumns + playerColumn * 1.5;
+        const teamContentHeight = (team: CanvasTeam) => Math.max(1, team.height - headerHeight);
+        const teamTagSize = (team: CanvasTeam) =>
+          Math.floor(Math.min(teamContentHeight(team) * 1.5, teamScoreWidth * 0.35));
+        let maxTeamTagWidth = 0;
+        for (const team of teams) {
+          context.font = `900 ${teamTagSize(team)}px Roboto, Verdana, sans-serif`;
+          maxTeamTagWidth = Math.max(
+            maxTeamTagWidth,
+            Math.min(context.measureText(team.tag).width, teamNameWidth - 20)
+          );
+        }
+        const teamRankX = (teamNameX - maxTeamTagWidth / 2) / 2;
 
         for (const team of teams) {
           context.fillStyle = team.background;
           context.globalAlpha = 1;
           context.fillRect(0, team.top, width, team.height + 1);
 
-          context.fillStyle = "rgba(0,0,0,.22)";
-          for (let dotY = team.top + 8, row = 0; dotY < team.top + team.height; dotY += 10, row++) {
-            for (let dotX = row % 2 ? 7 : 0; dotX < width; dotX += 14) {
-              const distance = Math.abs(dotY - (team.top + team.height / 2));
-              context.globalAlpha = 0.05 + 0.14 * (1 - distance / (team.height / 2));
+          // Use the complete color band for the dot field. Hlorenzi's renderer
+          // removes a half-header margin from both sides of the clan content,
+          // while the texture still visually spans the entire band.
+          const contentHeight = Math.max(1, team.height);
+          const contentTop = team.top;
+          context.fillStyle = hsvToHex(
+            team.hue,
+            Math.max(0, team.saturation - 0.1),
+            team.colorValue * 0.4
+          );
+          let alternateDots = true;
+          for (
+            let distance = 0;
+            distance < contentHeight / 2 + headerHeight / 2 + 10;
+            distance += 10
+          ) {
+            alternateDots = !alternateDots;
+            for (let dotX = alternateDots ? 7.5 : 0; dotX < width + 10; dotX += 14) {
+              context.globalAlpha = 0.15 * Math.sin((Math.PI * distance) / contentHeight);
               context.beginPath();
-              context.arc(dotX, dotY, 4, 0, Math.PI * 2);
+              context.arc(dotX, contentTop + contentHeight / 2 + distance, 4, 0, Math.PI * 2);
+              context.arc(dotX, contentTop + contentHeight / 2 - distance, 4, 0, Math.PI * 2);
               context.fill();
             }
           }
           context.globalAlpha = 1;
 
           const teamCenterY = team.top + team.height / 2;
-          const tagSize = Math.floor(Math.min(team.height * 0.65, teamNameWidth * 0.32));
+          const tagSize = teamTagSize(team);
           if (team.players.length > 1) {
             if (showTeamRanks) {
               if (team.rank <= 3) {
-                drawMedal(context, team.rank, teamRankWidth / 2, teamCenterY, teamRankWidth * 0.72);
+                drawPlacementIcon(
+                  context,
+                  team.rank,
+                  teamRankX,
+                  teamCenterY,
+                  teamRankWidth * 0.8
+                );
               } else {
                 context.fillStyle = "rgba(0,0,0,.62)";
-                context.font = `900 ${Math.round(rowHeight * 0.55)}px Roboto, Arial, sans-serif`;
+                const rankFontSize = rowHeight * 0.95 * 0.6;
+                context.font = `900 ${rankFontSize}px Roboto, Verdana, sans-serif`;
                 context.textAlign = "center";
-                context.fillText(ordinal(team.rank), teamRankWidth / 2, teamCenterY);
+                context.fillText(
+                  ordinal(team.rank),
+                  teamRankX,
+                  teamCenterY + rankFontSize * 0.1,
+                  teamRankWidth
+                );
               }
             }
 
-            context.fillStyle = "#050505";
-            context.font = `900 ${tagSize}px Roboto, Arial, sans-serif`;
+            context.fillStyle = "#000000";
+            context.font = `900 ${tagSize}px Roboto, Verdana, sans-serif`;
             context.textAlign = "center";
-            context.fillText(team.tag, teamRankWidth + teamNameWidth / 2, teamCenterY - (team.name ? 7 : 0), teamNameWidth - 12);
+            context.fillText(team.tag, teamNameX, teamCenterY, teamNameWidth - 20);
             if (team.name) {
-              context.font = `900 ${Math.max(12, Math.round(tagSize * 0.24))}px Roboto, Arial, sans-serif`;
-              context.fillText(team.name, teamRankWidth + teamNameWidth / 2, teamCenterY + tagSize * 0.55, teamNameWidth - 12);
+              context.font = `900 ${Math.floor(tagSize * 0.25)}px Roboto, Verdana, sans-serif`;
+              context.fillText(
+                team.name,
+                teamNameX,
+                teamCenterY + tagSize * 0.8,
+                teamNameWidth - 20
+              );
             }
 
             context.save();
-            context.translate(teamScoreX, teamCenterY + tagSize * 0.06);
-            context.scale(0.76, 1);
-            context.font = `${Math.floor(Math.min(team.height * 0.66, column * 7.2))}px "Rubik Mono One", "Arial Black", sans-serif`;
-            context.fillText(String(team.score), 0, 0, column * 19);
+            context.translate(teamScoreX, teamCenterY + tagSize * 0.1);
+            context.scale(0.75, 1);
+            context.font = `${tagSize}px "Rubik Mono One"`;
+            context.fillText(String(team.score), 0, 0, teamScoreWidth - 20);
             context.restore();
           }
 
@@ -577,14 +632,23 @@ export async function generateLocalTableImage({
           for (let index = 0; index < team.players.length; index++) {
             const player = team.players[index] as CanvasPlayer;
             const y = rowsTop + index * rowHeight;
-            context.fillStyle = "rgba(0,0,0,.27)";
-            context.globalAlpha = 1;
+            context.fillStyle = hsvToHex(
+              team.hue,
+              Math.max(0, team.saturation - 0.1),
+              team.colorValue * 0.6
+            );
+            context.globalAlpha = 0.4;
             roundRect(context, playerX, y + 2, playerWidth, rowHeight - 4, 5);
+            context.globalAlpha = 1;
 
-            context.fillStyle = "#050505";
-            context.font = `900 ${Math.round(rowHeight * 0.63)}px Roboto, Arial, sans-serif`;
+            context.fillStyle = "#000000";
+            context.font = `900 ${rowHeight * 0.65}px Roboto, Verdana, sans-serif`;
             context.textAlign = "center";
-            context.fillText(player.name, playerX + playerNameX, y + rowHeight / 2, playerNameWidth - 8);
+            context.save();
+            context.translate(playerX + playerNameX, y + rowHeight / 2);
+            context.scale(0.95, 1);
+            context.fillText(player.name, 0, 0, playerNameWidth);
+            context.restore();
 
             if (scoreColumns > 1) {
               for (let scoreIndex = 0; scoreIndex < rawScoreColumns; scoreIndex++) {
@@ -599,9 +663,9 @@ export async function generateLocalTableImage({
                   playerX + playerScoreX + playerScoreWidth * scoreIndex,
                   y + rowHeight / 2 + 1
                 );
-                context.scale(0.76, 1);
-                context.fillStyle = "rgba(0,0,0,.82)";
-                context.font = `${Math.round(rowHeight * 0.51)}px "Rubik Mono One", "Arial Black", sans-serif`;
+                context.scale(0.75, 1);
+                context.fillStyle = "rgba(0,0,0,.8)";
+                context.font = `${rowHeight * 0.55}px "Rubik Mono One"`;
                 context.fillText(String(player.scores[scoreIndex] ?? 0), 0, 0, playerScoreWidth);
                 context.restore();
               }
@@ -620,35 +684,56 @@ export async function generateLocalTableImage({
             const totalX = playerX + playerScoreX + playerScoreWidth * (scoreColumns - 1);
             context.save();
             context.translate(totalX, y + rowHeight / 2 + 1);
-            context.scale(0.76, 1);
-            context.fillStyle = "#050505";
-            context.font = `${Math.round(rowHeight * 0.62)}px "Rubik Mono One", "Arial Black", sans-serif`;
+            context.scale(0.75, 1);
+            context.fillStyle = "#000000";
+            context.font = `${rowHeight * 0.65}px "Rubik Mono One"`;
             context.fillText(String(player.totalBeforePenalty), 0, 0, playerScoreWidth);
             context.restore();
 
             if (player.penalty < 0) {
-              context.fillStyle = "#050505";
-              context.font = `${Math.round(rowHeight * 0.35)}px "Rubik Mono One", "Arial Black", sans-serif`;
+              context.fillStyle = "#000000";
+              context.font = `${rowHeight * 0.45}px "Rubik Mono One"`;
               context.fillText(`(${player.penalty})`, totalX + playerScoreWidth * 0.8, y + rowHeight / 2 + 1);
             }
 
             if (player.rank <= 3) {
-              drawMedal(context, player.rank, playerX + playerRankX, y + rowHeight / 2, rowHeight * 0.72);
+              drawPlacementIcon(
+                context,
+                player.rank,
+                playerX + playerRankX,
+                y + rowHeight / 2,
+                rowHeight * 0.8
+              );
             } else {
               context.fillStyle = "rgba(0,0,0,.62)";
-              context.font = `900 ${Math.round(rowHeight * 0.38)}px Roboto, Arial, sans-serif`;
-              context.fillText(ordinal(player.rank), playerX + playerRankX, y + rowHeight / 2);
+              context.font = `900 ${rowHeight * 0.65 * 0.6}px Roboto, Verdana, sans-serif`;
+              context.fillText(
+                ordinal(player.rank),
+                playerX + playerRankX,
+                y + rowHeight / 2,
+                playerColumn * 3
+              );
             }
           }
 
           if (team.penalty) {
             const penaltyY = rowsTop + team.players.length * rowHeight;
-            context.fillStyle = "rgba(0,0,0,.27)";
+            context.fillStyle = hsvToHex(
+              team.hue,
+              Math.max(0, team.saturation - 0.1),
+              team.colorValue * 0.6
+            );
+            context.globalAlpha = 0.4;
             roundRect(context, playerX + 30, penaltyY + 7, playerWidth - 60, rowHeight - 14, 5);
-            context.fillStyle = "#050505";
-            context.font = `900 ${Math.round(rowHeight * 0.42)}px Roboto, Arial, sans-serif`;
-            context.fillText("Penalty", playerX + playerNameX, penaltyY + rowHeight / 2);
-            context.font = `${Math.round(rowHeight * 0.42)}px "Rubik Mono One", "Arial Black", sans-serif`;
+            context.globalAlpha = 1;
+            context.fillStyle = "#000000";
+            context.font = `900 ${rowHeight * 0.45}px Roboto, Verdana, sans-serif`;
+            context.save();
+            context.translate(playerX + playerNameX, penaltyY + rowHeight / 2 + 2);
+            context.scale(0.95, 1);
+            context.fillText("Penalty", 0, 0, playerNameWidth);
+            context.restore();
+            context.font = `${rowHeight * 0.45}px "Rubik Mono One"`;
             context.fillText(
               String(team.penalty),
               playerX + playerScoreX + playerScoreWidth * (scoreColumns - 1),
@@ -663,9 +748,9 @@ export async function generateLocalTableImage({
           const y = current.top + current.height;
           context.fillStyle = "rgba(0,0,0,.55)";
           context.fillRect(55, y - 2, width - 180, 4);
-          context.fillStyle = "#050505";
-          context.font = `900 ${Math.round(rowHeight * 0.72)}px Roboto, Arial, sans-serif`;
-          context.fillText(`±${current.score - next.score}`, width - 90, y, 70);
+          context.fillStyle = "#000000";
+          context.font = `900 ${rowHeight * 0.75}px Roboto, Verdana, sans-serif`;
+          context.fillText(`±${current.score - next.score}`, width - 90, y, 60);
         }
 
         return canvas.toDataURL("image/png");
