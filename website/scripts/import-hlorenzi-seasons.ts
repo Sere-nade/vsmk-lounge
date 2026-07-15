@@ -1,7 +1,7 @@
 import "dotenv/config";
 
 import { copyFileSync, existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { prisma } from "../src/lib/prisma";
 import { calculateMogiPlayerMmrChanges } from "../src/lib/mmr";
 import { clampMmr } from "../src/lib/mmr-limits";
@@ -102,15 +102,13 @@ type BuiltTeam = {
 };
 
 const SEASONS: SeasonImportTarget[] = [
-  { category: "RT", label: "Season 1", seasonNumber: 1, teamId: "VFhV5W", url: "https://gb.hlorenzi.com/reg/VFhV5W" },
-  { category: "RT", label: "Season 2", seasonNumber: 2, teamId: "D7D6u-", url: "https://gb.hlorenzi.com/reg/D7D6u-" },
-  { category: "RT", label: "Season 3", seasonNumber: 3, teamId: "226vyt", url: "https://gb.hlorenzi.com/reg/226vyt" },
-  { category: "RT", label: "Season 4", seasonNumber: 4, teamId: "xxwuMY", url: "https://gb.hlorenzi.com/reg/xxwuMY" },
-  { category: "RT", label: "Season 5", seasonNumber: 5, teamId: "W2cWZm", url: "https://gb.hlorenzi.com/reg/W2cWZm" },
-  { category: "RT", label: "Season 6", seasonNumber: 6, teamId: "ChbDNG", url: "https://gb.hlorenzi.com/reg/ChbDNG" },
-  { category: "CT", label: "Season 1", seasonNumber: 1, teamId: "Y6ND2_", url: "https://gb.hlorenzi.com/reg/Y6ND2_" },
-  { category: "CT", label: "Season 2", seasonNumber: 2, teamId: "Bu5C_D", url: "https://gb.hlorenzi.com/reg/Bu5C_D" },
-  { category: "TT", label: "Season 1", seasonNumber: 1, teamId: "Cc7nfW", url: "https://gb.hlorenzi.com/reg/Cc7nfW" },
+  {
+    category: "RT",
+    label: "Season 13",
+    seasonNumber: 13,
+    teamId: "5p1Gwf",
+    url: "https://gb.hlorenzi.com/reg/5p1Gwf",
+  },
 ];
 
 const GRAPHQL_URL = "https://gb.hlorenzi.com/api/v1/graphql";
@@ -616,10 +614,10 @@ async function importSeason(
           },
           rankTiers: {
             create: (team.tiers ?? []).map((tier, index) => ({
-              name: tier.name,
+              name: tier.name.trim(),
               minMmr: asFiniteNumber(tier.lowerBound, minimumMmr),
               color: tier.color,
-              icon: getIconForRankName(tier.name),
+              icon: getIconForRankName(tier.name.trim()),
               position: index,
             })),
           },
@@ -897,7 +895,7 @@ function backupDatabase() {
     return null;
   }
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "").replace("T", "-");
-  const backupPath = join(process.cwd(), `${basename(DB_PATH)}.backup-hlorenzi-seasons-${stamp}`);
+  const backupPath = join(dirname(DB_PATH), `${basename(DB_PATH)}.backup-hlorenzi-seasons-${stamp}`);
   copyFileSync(DB_PATH, backupPath);
   return backupPath;
 }
