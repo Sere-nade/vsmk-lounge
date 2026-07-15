@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Browser } from "playwright-core";
 
 type RenderPlayer = {
@@ -155,34 +155,34 @@ function dateLabel(date: Date): string {
     .replace(/,/g, "");
 }
 
-function embeddedFontCss(fontNames: string[]): string {
-  const chunksDirs = [
-    join(process.cwd(), ".next", "static", "chunks"),
-    join(process.cwd(), ".next", "dev", "static", "chunks"),
-  ].filter(existsSync);
+let embeddedFontCssCache: string | null = null;
 
-  const matches: string[] = [];
-  for (const chunksDir of chunksDirs) {
-    for (const name of readdirSync(chunksDir)) {
-      if (!name.endsWith(".css")) continue;
-      const css = readFileSync(join(chunksDir, name), "utf8");
-      if (!fontNames.some((fontName) => css.toLowerCase().includes(fontName.toLowerCase()))) {
-        continue;
-      }
+function embeddedFontCss(): string {
+  if (embeddedFontCssCache) return embeddedFontCssCache;
 
-      const mediaDir = resolve(chunksDir, "..", "media");
-      matches.push(
-        css.replace(/url\(\.\.\/media\/([^)]+)\)/g, (_match, fileName: string) => {
-          const fontPath = join(mediaDir, fileName);
-          if (!existsSync(fontPath)) return "url()";
-          const encoded = readFileSync(fontPath).toString("base64");
-          return `url(data:font/woff2;base64,${encoded})`;
-        })
-      );
+  const fontsDirectory = join(process.cwd(), "public", "fonts");
+  const roboto = readFileSync(join(fontsDirectory, "roboto-latin.woff2")).toString("base64");
+  const rubikMonoOne = readFileSync(
+    join(fontsDirectory, "rubik-mono-one-latin.woff2")
+  ).toString("base64");
+
+  embeddedFontCssCache = `
+    @font-face {
+      font-family: "Roboto";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: block;
+      src: url(data:font/woff2;base64,${roboto}) format("woff2");
     }
-  }
-
-  return [...new Set(matches)].join("\n");
+    @font-face {
+      font-family: "Rubik Mono One";
+      font-style: normal;
+      font-weight: 400;
+      font-display: block;
+      src: url(data:font/woff2;base64,${rubikMonoOne}) format("woff2");
+    }
+  `;
+  return embeddedFontCssCache;
 }
 
 async function getBrowser(executablePath: string): Promise<Browser> {
@@ -240,14 +240,25 @@ export async function generateLocalTableImage({
     const page = await context.newPage();
     await page.setContent(
       `<!doctype html><html><head><meta charset="utf-8"><style>
-        ${embeddedFontCss(["Roboto", "Rubik Mono One"])}
+        ${embeddedFontCss()}
         html,body{margin:0;background:#000;overflow:hidden}
         canvas{display:block}
       </style></head><body><canvas id="table"></canvas></body></html>`,
       { timeout: 10_000, waitUntil: "load" }
     );
     await page.evaluate(async () => {
+      await Promise.all([
+        document.fonts.load('900 30px "Roboto"', "Player Name"),
+        document.fonts.load('400 30px "Rubik Mono One"', "1234567890"),
+      ]);
       await document.fonts.ready;
+
+      if (
+        !document.fonts.check('900 30px "Roboto"', "Player Name") ||
+        !document.fonts.check('400 30px "Rubik Mono One"', "1234567890")
+      ) {
+        throw new Error("The exact Hlorenzi table fonts could not be loaded.");
+      }
     });
     // TypeScript runners can annotate nested functions with an esbuild helper.
     // The browser context does not inherit that helper, so provide the no-op form
