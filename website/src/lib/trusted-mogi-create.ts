@@ -217,7 +217,11 @@ export async function createTrustedMogiFromPaste(
     tableImage = normalizeImageBytes(input.tableImage);
   } else {
     try {
-      tableImage = await generateHlorenziTableImage(sourceText, playedAt);
+      tableImage = await generateHlorenziTableImage(
+        sourceText,
+        playedAt,
+        input.raceCount ?? DEFAULT_RACE_COUNT
+      );
     } catch (error) {
       console.error("Discord Hlorenzi table generation failed", error);
       return {

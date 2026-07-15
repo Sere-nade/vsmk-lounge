@@ -1,0 +1,683 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { Browser } from "playwright-core";
+
+type RenderPlayer = {
+  flag: string | null;
+  name: string;
+  penalty: number;
+  scores: number[];
+  total: number;
+  totalBeforePenalty: number;
+};
+
+type RenderTeam = {
+  color: string | null;
+  name: string | null;
+  penalty: number;
+  players: RenderPlayer[];
+  tag: string;
+};
+
+type LocalTableImageInput = {
+  browserExecutable: string;
+  playedAt: Date;
+  raceCount?: number;
+  tableText: string;
+};
+
+const RACE_POINTS = [0, 1, 4, 0, 11, 0, 22, 0, 39, 48, 58, 69, 82];
+const PLAYER_LINE = /^(.*?)\s+([!0-9+|-]+)\|?$/;
+const FLAG_SUFFIX = /^(.*?)\s+\[([a-z]{2})\]$/i;
+const PNG_SIGNATURE = "89504e470d0a1a0a";
+
+let browserPromise: Promise<Browser> | null = null;
+
+function parseScoreColumn(column: string): { penalty: number; score: number } {
+  const values = column.match(/[+-]?\d+/g)?.map(Number) ?? [];
+  return values.reduce(
+    (result, value) => {
+      if (value < 0) result.penalty += value;
+      else result.score += value;
+      return result;
+    },
+    { penalty: 0, score: 0 }
+  );
+}
+
+function parsePlayer(line: string): RenderPlayer | null {
+  const match = line.match(PLAYER_LINE);
+  if (!match) return null;
+
+  const rawName = match[1].trim();
+  const rawScores = match[2];
+  if (rawScores.startsWith("!")) return null;
+
+  const flagMatch = rawName.match(FLAG_SUFFIX);
+  const name = (flagMatch?.[1] ?? rawName).trim();
+  const flag = flagMatch?.[2]?.toLowerCase() ?? null;
+  const columns = rawScores.split("|").filter(Boolean).map(parseScoreColumn);
+  if (columns.length === 0) return null;
+
+  const scores = columns.map((column) => column.score);
+  const penalty = columns.reduce((sum, column) => sum + column.penalty, 0);
+  const totalBeforePenalty = scores.reduce((sum, score) => sum + score, 0);
+
+  return {
+    flag,
+    name,
+    penalty,
+    scores,
+    total: totalBeforePenalty + penalty,
+    totalBeforePenalty,
+  };
+}
+
+function parseTeamHeader(line: string): Pick<RenderTeam, "color" | "name" | "tag"> {
+  const colorMatch = line.match(/^(.*?)\s+#([0-9a-f]{6})$/i);
+  const withoutColor = (colorMatch?.[1] ?? line).trim();
+  const separator = withoutColor.indexOf(" - ");
+  const rawTag = (separator >= 0 ? withoutColor.slice(0, separator) : withoutColor).trim();
+  const name = separator >= 0 ? withoutColor.slice(separator + 3).trim() || null : null;
+
+  if (rawTag === "-") {
+    return { color: colorMatch?.[2] ?? null, name: "Free for All", tag: "FFA" };
+  }
+
+  return {
+    color: colorMatch?.[2] ?? null,
+    name,
+    tag: rawTag || "Team",
+  };
+}
+
+function parseTableText(tableText: string): RenderTeam[] {
+  const lines = tableText
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (lines[0]?.startsWith("#")) lines.shift();
+
+  const teams: RenderTeam[] = [];
+  let current: RenderTeam | null = null;
+
+  for (const line of lines) {
+    if (/^.+?\s+![-+]?\d+$/.test(line)) continue;
+
+    const player = parsePlayer(line);
+    if (player) {
+      if (!current) {
+        current = { color: null, name: "Free for All", penalty: 0, players: [], tag: "FFA" };
+        teams.push(current);
+      }
+
+      if (player.name.toLowerCase() === "penalty" && player.total <= 0) {
+        current.penalty += player.total;
+      } else {
+        current.players.push(player);
+      }
+      continue;
+    }
+
+    const header = parseTeamHeader(line);
+    current = { ...header, penalty: 0, players: [] };
+    teams.push(current);
+  }
+
+  const populated = teams.filter((team) => team.players.length > 0);
+  if (populated.length === 0) {
+    throw new Error("The table text did not contain any player rows.");
+  }
+
+  return populated;
+}
+
+function inferredRaceCount(teams: RenderTeam[]): number | undefined {
+  const players = teams.flatMap((team) => team.players);
+  const pointsPerRace = RACE_POINTS[players.length] ?? 0;
+  if (pointsPerRace <= 0) return undefined;
+
+  const total = players.reduce((sum, player) => sum + player.totalBeforePenalty, 0);
+  const races = total / pointsPerRace;
+  return Number.isInteger(races) && races > 0 ? races : undefined;
+}
+
+function dateLabel(date: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: process.env.APP_TIME_ZONE || "Europe/Paris",
+    year: "numeric",
+  })
+    .format(date)
+    .replace(/,/g, "");
+}
+
+function embeddedFontCss(fontNames: string[]): string {
+  const chunksDirs = [
+    join(process.cwd(), ".next", "static", "chunks"),
+    join(process.cwd(), ".next", "dev", "static", "chunks"),
+  ].filter(existsSync);
+
+  const matches: string[] = [];
+  for (const chunksDir of chunksDirs) {
+    for (const name of readdirSync(chunksDir)) {
+      if (!name.endsWith(".css")) continue;
+      const css = readFileSync(join(chunksDir, name), "utf8");
+      if (!fontNames.some((fontName) => css.toLowerCase().includes(fontName.toLowerCase()))) {
+        continue;
+      }
+
+      const mediaDir = resolve(chunksDir, "..", "media");
+      matches.push(
+        css.replace(/url\(\.\.\/media\/([^)]+)\)/g, (_match, fileName: string) => {
+          const fontPath = join(mediaDir, fileName);
+          if (!existsSync(fontPath)) return "url()";
+          const encoded = readFileSync(fontPath).toString("base64");
+          return `url(data:font/woff2;base64,${encoded})`;
+        })
+      );
+    }
+  }
+
+  return [...new Set(matches)].join("\n");
+}
+
+async function getBrowser(executablePath: string): Promise<Browser> {
+  if (!browserPromise) {
+    browserPromise = import("playwright-core")
+      .then(({ chromium }) =>
+        chromium.launch({
+          args: [
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+            "--font-render-hinting=none",
+            "--no-sandbox",
+          ],
+          executablePath,
+          headless: true,
+        })
+      )
+      .then((browser) => {
+        browser.once("disconnected", () => {
+          browserPromise = null;
+        });
+        return browser;
+      })
+      .catch((error) => {
+        browserPromise = null;
+        throw error;
+      });
+  }
+
+  return browserPromise;
+}
+
+export async function closeLocalTableRendererBrowser(): Promise<void> {
+  const pending = browserPromise;
+  browserPromise = null;
+  if (!pending) return;
+  const browser = await pending.catch(() => null);
+  await browser?.close();
+}
+
+export async function generateLocalTableImage({
+  browserExecutable,
+  playedAt,
+  raceCount,
+  tableText,
+}: LocalTableImageInput): Promise<Uint8Array<ArrayBuffer>> {
+  const startedAt = performance.now();
+  const teams = parseTableText(tableText);
+  const exactRaceCount = raceCount ?? inferredRaceCount(teams);
+  const browser = await getBrowser(browserExecutable);
+  const context = await browser.newContext({ viewport: { height: 900, width: 1280 } });
+
+  try {
+    await context.route(/^https?:/i, (route) => route.abort());
+    const page = await context.newPage();
+    await page.setContent(
+      `<!doctype html><html><head><meta charset="utf-8"><style>
+        ${embeddedFontCss(["Roboto", "Rubik Mono One"])}
+        html,body{margin:0;background:#000;overflow:hidden}
+        canvas{display:block}
+      </style></head><body><canvas id="table"></canvas></body></html>`,
+      { timeout: 10_000, waitUntil: "load" }
+    );
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    // TypeScript runners can annotate nested functions with an esbuild helper.
+    // The browser context does not inherit that helper, so provide the no-op form
+    // before serializing the canvas renderer.
+    await page.evaluate("globalThis.__name = (target) => target");
+
+    const dataUrl = await page.evaluate(
+      ({ date, suppliedRaceCount, tableTeams }) => {
+        type CanvasTeam = RenderTeam & {
+          background: string;
+          height: number;
+          rank: number;
+          score: number;
+          scoreBeforePenalty: number;
+          top: number;
+        };
+        type CanvasPlayer = RenderPlayer & { rank: number };
+
+        const escapeColor = (value: string | null): string | null => {
+          if (!value || !/^[0-9a-f]{6}$/i.test(value)) return null;
+          return `#${value}`;
+        };
+
+        const hsvToHex = (h: number, s: number, v: number): string => {
+          const index = Math.floor(h * 6);
+          const fraction = h * 6 - index;
+          const p = v * (1 - s);
+          const q = v * (1 - fraction * s);
+          const t = v * (1 - (1 - fraction) * s);
+          const rgb = [
+            [v, t, p],
+            [q, v, p],
+            [p, v, t],
+            [p, q, v],
+            [t, p, v],
+            [v, p, q],
+          ][index % 6];
+          return `#${rgb
+            .map((channel) => Math.round(channel * 255).toString(16).padStart(2, "0"))
+            .join("")}`;
+        };
+
+        const teamColor = (team: RenderTeam, used: number[]): string => {
+          const explicit = escapeColor(team.color);
+          if (explicit) return explicit;
+
+          let hash = 122;
+          for (const character of team.tag.toLowerCase()) {
+            if (character !== " ") hash += character.charCodeAt(0) * 12;
+          }
+          hash %= 256;
+          while (used.some((other) => ((Math.abs(hash - other) + 256) % 256) < 10)) {
+            hash = (hash + 10) % 256;
+          }
+          used.push(hash);
+          const saturation = team.tag === "FFA" ? 0.55 : 0.8;
+          return hsvToHex(hash / 256, saturation, 1);
+        };
+
+        const ordinal = (rank: number): string => {
+          const mod100 = rank % 100;
+          if (mod100 >= 11 && mod100 <= 13) return `${rank}th`;
+          if (rank % 10 === 1) return `${rank}st`;
+          if (rank % 10 === 2) return `${rank}nd`;
+          if (rank % 10 === 3) return `${rank}rd`;
+          return `${rank}th`;
+        };
+
+        const competitionRanks = (values: number[]): number[] => {
+          let previous: number | undefined;
+          let previousRank = 0;
+          return values.map((value, index) => {
+            if (previous !== undefined && value === previous) return previousRank;
+            previous = value;
+            previousRank = index + 1;
+            return previousRank;
+          });
+        };
+
+        const roundRect = (
+          context: CanvasRenderingContext2D,
+          x: number,
+          y: number,
+          width: number,
+          height: number,
+          radius: number
+        ) => {
+          context.beginPath();
+          context.roundRect(x, y, width, height, radius);
+          context.fill();
+        };
+
+        const drawCrown = (
+          context: CanvasRenderingContext2D,
+          x: number,
+          y: number,
+          size: number
+        ) => {
+          context.save();
+          context.translate(x - size / 2, y - size / 2);
+          context.fillStyle = "#ffdc16";
+          context.strokeStyle = "#171717";
+          context.lineWidth = Math.max(1.5, size * 0.055);
+          context.beginPath();
+          context.moveTo(size * 0.08, size * 0.28);
+          context.lineTo(size * 0.28, size * 0.5);
+          context.lineTo(size * 0.5, size * 0.18);
+          context.lineTo(size * 0.72, size * 0.5);
+          context.lineTo(size * 0.92, size * 0.28);
+          context.lineTo(size * 0.82, size * 0.78);
+          context.lineTo(size * 0.18, size * 0.78);
+          context.closePath();
+          context.fill();
+          context.stroke();
+          context.fillStyle = "#ff3c3c";
+          for (const point of [0.29, 0.5, 0.71]) {
+            context.beginPath();
+            context.arc(size * point, size * 0.65, size * 0.055, 0, Math.PI * 2);
+            context.fill();
+          }
+          context.restore();
+        };
+
+        const drawMedal = (
+          context: CanvasRenderingContext2D,
+          rank: number,
+          x: number,
+          y: number,
+          size: number
+        ) => {
+          if (rank === 1) {
+            drawCrown(context, x, y, size);
+            return;
+          }
+
+          const color = rank === 2 ? "#d8e5e8" : "#d76b2b";
+          context.save();
+          context.translate(x, y);
+          context.fillStyle = rank === 2 ? "#3ec5ea" : "#41d95b";
+          context.strokeStyle = "#151515";
+          context.lineWidth = Math.max(1.5, size * 0.05);
+          context.beginPath();
+          context.moveTo(-size * 0.36, -size * 0.42);
+          context.lineTo(-size * 0.08, size * 0.05);
+          context.lineTo(-size * 0.25, size * 0.18);
+          context.lineTo(-size * 0.52, -size * 0.32);
+          context.closePath();
+          context.fill();
+          context.stroke();
+          context.beginPath();
+          context.moveTo(size * 0.36, -size * 0.42);
+          context.lineTo(size * 0.08, size * 0.05);
+          context.lineTo(size * 0.25, size * 0.18);
+          context.lineTo(size * 0.52, -size * 0.32);
+          context.closePath();
+          context.fill();
+          context.stroke();
+          context.fillStyle = color;
+          context.beginPath();
+          context.arc(0, size * 0.14, size * 0.3, 0, Math.PI * 2);
+          context.fill();
+          context.stroke();
+          context.fillStyle = "#202020";
+          context.font = `900 ${Math.round(size * 0.32)}px Roboto, Arial, sans-serif`;
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.fillText(String(rank), 0, size * 0.15);
+          context.restore();
+        };
+
+        const sourceTeams = tableTeams.map((team) => ({
+          ...team,
+          players: team.players.map((player) => ({ ...player })) as CanvasPlayer[],
+          score:
+            team.players.reduce((sum, player) => sum + player.total, 0) + team.penalty,
+          scoreBeforePenalty: team.players.reduce(
+            (sum, player) => sum + player.totalBeforePenalty,
+            0
+          ),
+        }));
+        sourceTeams.sort((a, b) => b.score - a.score || a.tag.localeCompare(b.tag));
+        const ranks = competitionRanks(sourceTeams.map((team) => team.score));
+        const usedColors: number[] = [];
+        const teams = sourceTeams.map(
+          (team, index) =>
+            ({
+              ...team,
+              background: teamColor(team, usedColors),
+              height: 0,
+              rank: ranks[index],
+              top: 0,
+            }) as CanvasTeam
+        );
+
+        const allPlayers: CanvasPlayer[] = teams
+          .flatMap((team) => team.players as CanvasPlayer[])
+          .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+        const playerRanks = competitionRanks(allPlayers.map((player) => player.total));
+        allPlayers.forEach((player, index) => {
+          player.rank = playerRanks[index];
+        });
+
+        const rawScoreColumns = Math.max(
+          1,
+          ...allPlayers.map((player) => player.scores.length)
+        );
+        const scoreColumns = rawScoreColumns > 1 ? rawScoreColumns + 1 : 1;
+        const rowHeight = 520 / 14;
+        const headerHeight = 520 / 13;
+        const rowCount = allPlayers.length + teams.filter((team) => team.penalty !== 0).length;
+        const width = 860 + 40 * (scoreColumns - 1);
+        const height = 520 + (Math.max(12, rowCount) - 12) * rowHeight;
+        const canvas = document.querySelector<HTMLCanvasElement>("#table");
+        if (!canvas) throw new Error("Local table canvas is missing.");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Local table canvas could not be created.");
+
+        context.fillStyle = "#000";
+        context.fillRect(0, 0, width, height);
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillStyle = "#fff";
+        context.font = `900 ${Math.round(headerHeight * 0.63)}px Roboto, Arial, sans-serif`;
+        const raceText = suppliedRaceCount
+          ? `   •   ${suppliedRaceCount} race${suppliedRaceCount === 1 ? "" : "s"}`
+          : "";
+        context.fillText(`${date}${raceText}`, width / 2, headerHeight / 2 + 1, width - 230);
+        context.fillStyle = "#777";
+        context.font = `700 ${Math.round(headerHeight * 0.38)}px Roboto, Arial, sans-serif`;
+        context.textAlign = "right";
+        context.fillText("VSMK", width - 14, headerHeight / 2 + 1, 120);
+
+        const contentHeight = height - headerHeight;
+        const baseHeight = teams.reduce(
+          (sum, team) => sum + (team.players.length + (team.penalty ? 1 : 0)) * rowHeight,
+          0
+        );
+        const extraPerTeam = Math.max(0, (contentHeight - baseHeight) / teams.length);
+        let nextTop = headerHeight;
+        for (const team of teams) {
+          team.top = nextTop;
+          team.height =
+            (team.players.length + (team.penalty ? 1 : 0)) * rowHeight + extraPerTeam;
+          nextTop += team.height;
+        }
+
+        const columns = 56 + scoreColumns * 4;
+        const column = width / columns;
+        const showTeamRanks = teams.length > 1;
+        const teamRankWidth = showTeamRanks ? column * 4 : 0;
+        const teamNameWidth = (showTeamRanks ? 16 : 20) * column;
+        const playerX = teamRankWidth + teamNameWidth;
+        const playerWidth = width - 40 * column;
+        const teamScoreX = playerX + playerWidth + 10 * column;
+        const playerColumns = 16 + scoreColumns * 4;
+        const playerColumn = playerWidth / playerColumns;
+        const playerNameWidth = playerColumn * 13;
+        const playerNameX = playerNameWidth / 2;
+        const playerScoreWidth = playerColumn * 4;
+        const playerScoreX = playerNameWidth + playerScoreWidth / 2;
+        const playerRankX =
+          playerNameWidth + playerScoreWidth * scoreColumns + playerColumn * 1.5;
+
+        for (const team of teams) {
+          context.fillStyle = team.background;
+          context.globalAlpha = 1;
+          context.fillRect(0, team.top, width, team.height + 1);
+
+          context.fillStyle = "rgba(0,0,0,.22)";
+          for (let dotY = team.top + 8, row = 0; dotY < team.top + team.height; dotY += 10, row++) {
+            for (let dotX = row % 2 ? 7 : 0; dotX < width; dotX += 14) {
+              const distance = Math.abs(dotY - (team.top + team.height / 2));
+              context.globalAlpha = 0.05 + 0.14 * (1 - distance / (team.height / 2));
+              context.beginPath();
+              context.arc(dotX, dotY, 4, 0, Math.PI * 2);
+              context.fill();
+            }
+          }
+          context.globalAlpha = 1;
+
+          const teamCenterY = team.top + team.height / 2;
+          const tagSize = Math.floor(Math.min(team.height * 0.65, teamNameWidth * 0.32));
+          if (team.players.length > 1) {
+            if (showTeamRanks) {
+              if (team.rank <= 3) {
+                drawMedal(context, team.rank, teamRankWidth / 2, teamCenterY, teamRankWidth * 0.72);
+              } else {
+                context.fillStyle = "rgba(0,0,0,.62)";
+                context.font = `900 ${Math.round(rowHeight * 0.55)}px Roboto, Arial, sans-serif`;
+                context.textAlign = "center";
+                context.fillText(ordinal(team.rank), teamRankWidth / 2, teamCenterY);
+              }
+            }
+
+            context.fillStyle = "#050505";
+            context.font = `900 ${tagSize}px Roboto, Arial, sans-serif`;
+            context.textAlign = "center";
+            context.fillText(team.tag, teamRankWidth + teamNameWidth / 2, teamCenterY - (team.name ? 7 : 0), teamNameWidth - 12);
+            if (team.name) {
+              context.font = `900 ${Math.max(12, Math.round(tagSize * 0.24))}px Roboto, Arial, sans-serif`;
+              context.fillText(team.name, teamRankWidth + teamNameWidth / 2, teamCenterY + tagSize * 0.55, teamNameWidth - 12);
+            }
+
+            context.save();
+            context.translate(teamScoreX, teamCenterY + tagSize * 0.06);
+            context.scale(0.76, 1);
+            context.font = `${Math.floor(Math.min(team.height * 0.66, column * 7.2))}px "Rubik Mono One", "Arial Black", sans-serif`;
+            context.fillText(String(team.score), 0, 0, column * 19);
+            context.restore();
+          }
+
+          const renderedRows = team.players.length + (team.penalty ? 1 : 0);
+          const rowsTop = teamCenterY - (renderedRows * rowHeight) / 2;
+          for (let index = 0; index < team.players.length; index++) {
+            const player = team.players[index] as CanvasPlayer;
+            const y = rowsTop + index * rowHeight;
+            context.fillStyle = "rgba(0,0,0,.27)";
+            context.globalAlpha = 1;
+            roundRect(context, playerX, y + 2, playerWidth, rowHeight - 4, 5);
+
+            context.fillStyle = "#050505";
+            context.font = `900 ${Math.round(rowHeight * 0.63)}px Roboto, Arial, sans-serif`;
+            context.textAlign = "center";
+            context.fillText(player.name, playerX + playerNameX, y + rowHeight / 2, playerNameWidth - 8);
+
+            if (scoreColumns > 1) {
+              for (let scoreIndex = 0; scoreIndex < rawScoreColumns; scoreIndex++) {
+                if (scoreIndex > 0) {
+                  const dividerX =
+                    playerX + playerScoreX + playerScoreWidth * (scoreIndex - 0.5);
+                  context.fillStyle = "rgba(255,255,255,.3)";
+                  context.fillRect(dividerX - 1, y + rowHeight * 0.1, 2, rowHeight * 0.8);
+                }
+                context.save();
+                context.translate(
+                  playerX + playerScoreX + playerScoreWidth * scoreIndex,
+                  y + rowHeight / 2 + 1
+                );
+                context.scale(0.76, 1);
+                context.fillStyle = "rgba(0,0,0,.82)";
+                context.font = `${Math.round(rowHeight * 0.51)}px "Rubik Mono One", "Arial Black", sans-serif`;
+                context.fillText(String(player.scores[scoreIndex] ?? 0), 0, 0, playerScoreWidth);
+                context.restore();
+              }
+
+              const totalCellX =
+                playerX + playerScoreX + playerScoreWidth * (scoreColumns - 1);
+              context.fillStyle = "rgba(255,255,255,.3)";
+              context.fillRect(
+                totalCellX - playerScoreWidth / 2,
+                y + 2,
+                playerScoreWidth,
+                rowHeight - 4
+              );
+            }
+
+            const totalX = playerX + playerScoreX + playerScoreWidth * (scoreColumns - 1);
+            context.save();
+            context.translate(totalX, y + rowHeight / 2 + 1);
+            context.scale(0.76, 1);
+            context.fillStyle = "#050505";
+            context.font = `${Math.round(rowHeight * 0.62)}px "Rubik Mono One", "Arial Black", sans-serif`;
+            context.fillText(String(player.totalBeforePenalty), 0, 0, playerScoreWidth);
+            context.restore();
+
+            if (player.penalty < 0) {
+              context.fillStyle = "#050505";
+              context.font = `${Math.round(rowHeight * 0.35)}px "Rubik Mono One", "Arial Black", sans-serif`;
+              context.fillText(`(${player.penalty})`, totalX + playerScoreWidth * 0.8, y + rowHeight / 2 + 1);
+            }
+
+            if (player.rank <= 3) {
+              drawMedal(context, player.rank, playerX + playerRankX, y + rowHeight / 2, rowHeight * 0.72);
+            } else {
+              context.fillStyle = "rgba(0,0,0,.62)";
+              context.font = `900 ${Math.round(rowHeight * 0.38)}px Roboto, Arial, sans-serif`;
+              context.fillText(ordinal(player.rank), playerX + playerRankX, y + rowHeight / 2);
+            }
+          }
+
+          if (team.penalty) {
+            const penaltyY = rowsTop + team.players.length * rowHeight;
+            context.fillStyle = "rgba(0,0,0,.27)";
+            roundRect(context, playerX + 30, penaltyY + 7, playerWidth - 60, rowHeight - 14, 5);
+            context.fillStyle = "#050505";
+            context.font = `900 ${Math.round(rowHeight * 0.42)}px Roboto, Arial, sans-serif`;
+            context.fillText("Penalty", playerX + playerNameX, penaltyY + rowHeight / 2);
+            context.font = `${Math.round(rowHeight * 0.42)}px "Rubik Mono One", "Arial Black", sans-serif`;
+            context.fillText(
+              String(team.penalty),
+              playerX + playerScoreX + playerScoreWidth * (scoreColumns - 1),
+              penaltyY + rowHeight / 2
+            );
+          }
+        }
+
+        for (let index = 0; index < teams.length - 1; index++) {
+          const current = teams[index];
+          const next = teams[index + 1];
+          const y = current.top + current.height;
+          context.fillStyle = "rgba(0,0,0,.55)";
+          context.fillRect(55, y - 2, width - 180, 4);
+          context.fillStyle = "#050505";
+          context.font = `900 ${Math.round(rowHeight * 0.72)}px Roboto, Arial, sans-serif`;
+          context.fillText(`±${current.score - next.score}`, width - 90, y, 70);
+        }
+
+        return canvas.toDataURL("image/png");
+      },
+      { date: dateLabel(playedAt), suppliedRaceCount: exactRaceCount, tableTeams: teams }
+    );
+
+    const encoded = dataUrl.split(",", 2)[1];
+    if (!encoded) throw new Error("The local table renderer did not return a PNG image.");
+    const image = Buffer.from(encoded, "base64");
+    if (image.length < 24 || image.subarray(0, 8).toString("hex") !== PNG_SIGNATURE) {
+      throw new Error("The local table renderer returned an invalid PNG image.");
+    }
+    if (image.length > 5 * 1024 * 1024) {
+      throw new Error("The local table renderer returned an unexpectedly large image.");
+    }
+
+    const result = new Uint8Array(image.length);
+    result.set(image);
+    const elapsed = Math.round(performance.now() - startedAt);
+    console.info(`Local table image rendered in ${elapsed}ms (${image.readUInt32BE(16)}x${image.readUInt32BE(20)}).`);
+    return result;
+  } finally {
+    await context.close();
+  }
+}

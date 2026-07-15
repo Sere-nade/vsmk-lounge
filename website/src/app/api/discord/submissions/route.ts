@@ -70,7 +70,7 @@ export async function POST(request: Request) {
 
   let tableImage: Uint8Array<ArrayBuffer>;
   try {
-    tableImage = await generateHlorenziTableImage(sourceText, new Date());
+    tableImage = await generateHlorenziTableImage(sourceText, new Date(), raceCount);
   } catch (error) {
     console.error("Discord submission preview generation failed", error);
     return NextResponse.json(

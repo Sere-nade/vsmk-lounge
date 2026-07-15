@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Oswald, Geist_Mono, Roboto } from "next/font/google";
+import { Oswald, Geist_Mono, Roboto, Rubik_Mono_One } from "next/font/google";
 import "./globals.css";
 
 const oswald = Oswald({
@@ -15,7 +15,13 @@ const geistMono = Geist_Mono({
 
 const roboto = Roboto({
   variable: "--font-roboto",
-  weight: ["400", "700"],
+  weight: ["300", "400", "700", "900"],
+  subsets: ["latin"],
+});
+
+const rubikMonoOne = Rubik_Mono_One({
+  variable: "--font-rubik-mono-one",
+  weight: "400",
   subsets: ["latin"],
 });
 
@@ -32,7 +38,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${oswald.variable} ${geistMono.variable} ${roboto.variable} dark h-full antialiased`}
+      className={`${oswald.variable} ${geistMono.variable} ${roboto.variable} ${rubikMonoOne.variable} dark h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans text-white">
         <header className="bg-[#222]">

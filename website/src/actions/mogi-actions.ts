@@ -367,7 +367,11 @@ export async function createMogiAction(input: CreateMogiInput): Promise<CreateMo
 
   let tableImage: Uint8Array<ArrayBuffer>;
   try {
-    tableImage = await generateHlorenziTableImage(tableText, new Date(data.playedAt));
+    tableImage = await generateHlorenziTableImage(
+      tableText,
+      new Date(data.playedAt),
+      data.raceCount
+    );
   } catch (error) {
     console.error("Hlorenzi table generation failed", error);
     return {
@@ -518,7 +522,7 @@ export async function updateMogiAction(input: UpdateMogiInput): Promise<UpdateMo
 
   let tableImage: Uint8Array<ArrayBuffer>;
   try {
-    tableImage = await generateHlorenziTableImage(data.sourceText, playedAt);
+    tableImage = await generateHlorenziTableImage(data.sourceText, playedAt, data.raceCount);
   } catch (error) {
     console.error("Hlorenzi table generation failed while editing mogi", error);
     return {
@@ -734,7 +738,11 @@ export async function regenerateHlorenziTableAction(
   if (!mogi) return { error: "Mogi not found." };
 
   try {
-    const tableImage = await generateHlorenziTableImage(tableTextForMogi(mogi), mogi.playedAt);
+    const tableImage = await generateHlorenziTableImage(
+      tableTextForMogi(mogi),
+      mogi.playedAt,
+      mogi.raceCount
+    );
     await prisma.mogi.update({ where: { id: mogiId }, data: { tableImage } });
   } catch (error) {
     console.error("Hlorenzi table regeneration failed", error);
@@ -785,7 +793,11 @@ export async function regenerateHlorenziTablesBatchAction(input: {
 
   for (const mogi of mogis) {
     try {
-      const tableImage = await generateHlorenziTableImage(tableTextForMogi(mogi), mogi.playedAt);
+      const tableImage = await generateHlorenziTableImage(
+        tableTextForMogi(mogi),
+        mogi.playedAt,
+        mogi.raceCount
+      );
       await prisma.mogi.update({ where: { id: mogi.id }, data: { tableImage } });
       generated += 1;
       revalidatePath(`/mogis/${mogi.id}`);
