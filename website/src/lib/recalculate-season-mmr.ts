@@ -46,6 +46,10 @@ type RecalculateEvent =
       playerId: string;
     };
 
+type RecalculateSeasonMmrOptions = {
+  forceRecalculateImportedMogis?: boolean;
+};
+
 function isHlorenziImportedMogi(mogiId: string): boolean {
   return mogiId.startsWith("hlorenzi_match_");
 }
@@ -178,7 +182,8 @@ async function recalculateMogi(
   rankTiers: RankTier[],
   placementRules: PlacementRule[],
   startingMmr: number,
-  seasonId: string
+  seasonId: string,
+  forceRecalculateImportedMogis: boolean
 ): Promise<void> {
   const teams = await tx.mogiTeam.findMany({
     where: { mogiId: mogi.id },
@@ -188,7 +193,11 @@ async function recalculateMogi(
     },
   });
 
-  if (isHlorenziImportedMogi(mogi.id)) {
+  if (
+    isHlorenziImportedMogi(mogi.id) &&
+    formula.algorithm === "HLORENZI" &&
+    !forceRecalculateImportedMogis
+  ) {
     const teamScores = teams.map((team) => team.score);
     const teamRanks = competitionRanks(teamScores);
 
@@ -378,7 +387,8 @@ async function recalculateAdjustment(
 export async function recalculateSeasonMmr(
   tx: TransactionClient,
   seasonId: string,
-  baseMmrByPlayerId: Map<string, number>
+  baseMmrByPlayerId: Map<string, number>,
+  options: RecalculateSeasonMmrOptions = {}
 ): Promise<void> {
   const season = await tx.season.findUniqueOrThrow({
     where: { id: seasonId },
@@ -472,7 +482,8 @@ export async function recalculateSeasonMmr(
         rankTiers,
         placementRules,
         season.startingMmr,
-        seasonId
+        seasonId,
+        Boolean(options.forceRecalculateImportedMogis)
       );
     } else {
       await recalculateAdjustment(

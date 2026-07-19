@@ -538,7 +538,9 @@ export async function updateSeasonMmrFormulaAction(
     async (tx) => {
       await upsertSeasonMmrFormulaSettings(tx, seasonId, parsed.settings);
       const baseMmrByPlayerId = await getSeasonBaseMmrByPlayerId(tx, seasonId);
-      await recalculateSeasonMmr(tx, seasonId, baseMmrByPlayerId);
+      await recalculateSeasonMmr(tx, seasonId, baseMmrByPlayerId, {
+        forceRecalculateImportedMogis: true,
+      });
     },
     { timeout: 120000 }
   );
