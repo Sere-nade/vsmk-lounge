@@ -59,6 +59,24 @@ export const RANK_ICON_OPTIONS = [
   { key: "new_ruby", label: "New Ruby", path: "/icons/new_ruby.png" },
   { key: "new_silver", label: "New Silver", path: "/icons/new_silver.png" },
   { key: "new_zircon", label: "New Zircon", path: "/icons/new_zircon.png" },
+  { key: "mk8dx_iron", label: "MK8DX Iron", path: "/icons/mk8dx_iron.png" },
+  { key: "mk8dx_bronze", label: "MK8DX Bronze", path: "/icons/mk8dx_bronze.png" },
+  { key: "mk8dx_silver", label: "MK8DX Silver", path: "/icons/mk8dx_silver.png" },
+  { key: "mk8dx_gold", label: "MK8DX Gold", path: "/icons/mk8dx_gold.png" },
+  {
+    key: "mk8dx_platinum",
+    label: "MK8DX Platinum",
+    path: "/icons/mk8dx_platinum.png",
+  },
+  { key: "mk8dx_sapphire", label: "MK8DX Sapphire", path: "/icons/mk8dx_sapphire.png" },
+  { key: "mk8dx_ruby", label: "MK8DX Ruby", path: "/icons/mk8dx_ruby.png" },
+  { key: "mk8dx_diamond", label: "MK8DX Diamond", path: "/icons/mk8dx_diamond.png" },
+  { key: "mk8dx_master", label: "MK8DX Master", path: "/icons/mk8dx_master.png" },
+  {
+    key: "mk8dx_grandmaster",
+    label: "MK8DX Grandmaster",
+    path: "/icons/mk8dx_grandmaster.png",
+  },
 ] as const;
 
 const KNOWN_RANK_ICONS = [
