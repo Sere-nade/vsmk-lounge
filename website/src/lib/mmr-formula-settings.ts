@@ -3,10 +3,19 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 export const FORMULA_TEAM_SIZE_KEYS = [1, 2, 3, 4, 5, 6] as const;
 export type FormulaTeamSize = (typeof FORMULA_TEAM_SIZE_KEYS)[number];
 
+export const MMR_FORMULA_ALGORITHMS = ["HLORENZI", "MK8DX_LOUNGE"] as const;
+export type MmrFormulaAlgorithm = (typeof MMR_FORMULA_ALGORITHMS)[number];
+
 export type MmrFormulaSettings = {
+  algorithm: MmrFormulaAlgorithm;
   baselines: Record<FormulaTeamSize, number>;
   scalingFactors: Record<FormulaTeamSize, number>;
   useAverageTeamRating: boolean;
+};
+
+export const MMR_FORMULA_ALGORITHM_LABELS: Record<MmrFormulaAlgorithm, string> = {
+  HLORENZI: "Hlorenzi formula (customizable)",
+  MK8DX_LOUNGE: "MK8DX Lounge formula",
 };
 
 export const FORMULA_TEAM_SIZE_LABELS: Record<FormulaTeamSize, string> = {
@@ -19,6 +28,7 @@ export const FORMULA_TEAM_SIZE_LABELS: Record<FormulaTeamSize, string> = {
 };
 
 export const DEFAULT_MMR_FORMULA_SETTINGS: MmrFormulaSettings = {
+  algorithm: "HLORENZI",
   baselines: {
     1: 19,
     2: 39,
@@ -41,6 +51,7 @@ export const DEFAULT_MMR_FORMULA_SETTINGS: MmrFormulaSettings = {
 type FormulaClient = PrismaClient | Prisma.TransactionClient;
 
 type FormulaRow = {
+  algorithm: string;
   soloBaseline: number;
   duoBaseline: number;
   trioBaseline: number;
@@ -61,6 +72,10 @@ function finiteOrDefault(value: unknown, fallback: number): number {
   return Number.isFinite(numberValue) ? numberValue : fallback;
 }
 
+export function normalizeMmrFormulaAlgorithm(value: unknown): MmrFormulaAlgorithm {
+  return value === "MK8DX_LOUNGE" ? "MK8DX_LOUNGE" : "HLORENZI";
+}
+
 export function formulaTeamSizeForPlayerCount(teamSize: number): FormulaTeamSize {
   if (teamSize === 1 || teamSize === 2 || teamSize === 3 || teamSize === 4 || teamSize === 5) {
     return teamSize;
@@ -70,6 +85,7 @@ export function formulaTeamSizeForPlayerCount(teamSize: number): FormulaTeamSize
 
 export function normalizeMmrFormulaSettings(input: MmrFormulaSettings): MmrFormulaSettings {
   return {
+    algorithm: normalizeMmrFormulaAlgorithm(input.algorithm),
     baselines: {
       1: finiteOrDefault(input.baselines[1], DEFAULT_MMR_FORMULA_SETTINGS.baselines[1]),
       2: finiteOrDefault(input.baselines[2], DEFAULT_MMR_FORMULA_SETTINGS.baselines[2]),
@@ -93,6 +109,7 @@ export function normalizeMmrFormulaSettings(input: MmrFormulaSettings): MmrFormu
 function settingsFromRow(row: FormulaRow | undefined): MmrFormulaSettings {
   if (!row) return DEFAULT_MMR_FORMULA_SETTINGS;
   return normalizeMmrFormulaSettings({
+    algorithm: normalizeMmrFormulaAlgorithm(row.algorithm),
     baselines: {
       1: row.soloBaseline,
       2: row.duoBaseline,
@@ -119,6 +136,7 @@ export async function getSeasonMmrFormulaSettings(
 ): Promise<MmrFormulaSettings> {
   const rows = await client.$queryRaw<FormulaRow[]>`
     SELECT
+      "algorithm",
       "soloBaseline",
       "duoBaseline",
       "trioBaseline",
@@ -151,6 +169,7 @@ export async function upsertSeasonMmrFormulaSettings(
     INSERT INTO "SeasonMmrFormula" (
       "id",
       "seasonId",
+      "algorithm",
       "soloBaseline",
       "duoBaseline",
       "trioBaseline",
@@ -169,6 +188,7 @@ export async function upsertSeasonMmrFormulaSettings(
     VALUES (
       ${`formula_${seasonId}`},
       ${seasonId},
+      ${formula.algorithm},
       ${formula.baselines[1]},
       ${formula.baselines[2]},
       ${formula.baselines[3]},
@@ -185,6 +205,7 @@ export async function upsertSeasonMmrFormulaSettings(
       CURRENT_TIMESTAMP
     )
     ON CONFLICT("seasonId") DO UPDATE SET
+      "algorithm" = excluded."algorithm",
       "soloBaseline" = excluded."soloBaseline",
       "duoBaseline" = excluded."duoBaseline",
       "trioBaseline" = excluded."trioBaseline",

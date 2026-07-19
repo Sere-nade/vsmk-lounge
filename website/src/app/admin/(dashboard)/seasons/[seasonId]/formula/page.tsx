@@ -35,8 +35,8 @@ export default async function AdminSeasonFormulaPage({
         </Link>
         <h1 className="mt-2 text-2xl font-bold">MMR formula for {season.name}</h1>
         <p className="mt-2 max-w-3xl text-sm text-zinc-400">
-          This uses the MK8DX/Hlorenzi formula with baseline <span className="font-semibold">b</span> and scaling factor{" "}
-          <span className="font-semibold">p</span>.
+          Select either the customizable Hlorenzi formula or the original fixed MK8DX
+          Lounge calculation for this season.
         </p>
       </div>
 

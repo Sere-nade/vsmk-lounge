@@ -6,6 +6,7 @@ import { hasCurrentAdminAccount, isCurrentAdminOwner } from "@/lib/current-admin
 import {
   DEFAULT_MMR_FORMULA_SETTINGS,
   FORMULA_TEAM_SIZE_KEYS,
+  normalizeMmrFormulaAlgorithm,
   normalizeMmrFormulaSettings,
   upsertSeasonMmrFormulaSettings,
   type MmrFormulaSettings,
@@ -34,6 +35,7 @@ export type SetActiveSeasonFormState = { error?: string; success?: string } | un
 export type SeasonDeleteFormState = { error?: string; success?: string } | undefined;
 
 type PostedMmrFormula = {
+  algorithm?: unknown;
   baselines?: Partial<Record<string, unknown>>;
   scalingFactors?: Partial<Record<string, unknown>>;
   useAverageTeamRating?: unknown;
@@ -178,6 +180,7 @@ function parseMmrFormulaSettings(value: FormDataEntryValue | null):
 
   const posted = raw && typeof raw === "object" ? (raw as PostedMmrFormula) : {};
   const settings = normalizeMmrFormulaSettings({
+    algorithm: normalizeMmrFormulaAlgorithm(posted.algorithm),
     baselines: {
       1: Number(posted.baselines?.["1"] ?? DEFAULT_MMR_FORMULA_SETTINGS.baselines[1]),
       2: Number(posted.baselines?.["2"] ?? DEFAULT_MMR_FORMULA_SETTINGS.baselines[2]),

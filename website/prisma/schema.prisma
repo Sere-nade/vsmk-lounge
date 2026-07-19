@@ -29,6 +29,11 @@ enum SeasonCategory {
   TT
 }
 
+enum MmrFormulaAlgorithm {
+  HLORENZI
+  MK8DX_LOUNGE
+}
+
 model AdminAccount {
   id                String    @id @default(cuid())
   usernameHash      String    @unique
@@ -162,24 +167,25 @@ model DiscordMogiSubmission {
 }
 
 model SeasonMmrFormula {
-  id                   String   @id @default(cuid())
-  seasonId             String   @unique
-  season               Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
-  soloBaseline         Float    @default(19)
-  duoBaseline          Float    @default(39)
-  trioBaseline         Float    @default(59)
-  fourPlayerBaseline   Float    @default(79)
-  fivePlayerBaseline   Float    @default(89)
-  sixPlayerBaseline    Float    @default(99)
-  soloScaling          Float    @default(2.1)
-  duoScaling           Float    @default(3)
-  trioScaling          Float    @default(3.2)
-  fourPlayerScaling    Float    @default(3.35)
-  fivePlayerScaling    Float    @default(3.475)
-  sixPlayerScaling     Float    @default(3.5)
-  useAverageTeamRating Boolean  @default(true)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  id                   String              @id @default(cuid())
+  seasonId             String              @unique
+  season               Season              @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  algorithm            MmrFormulaAlgorithm @default(HLORENZI)
+  soloBaseline         Float               @default(19)
+  duoBaseline          Float               @default(39)
+  trioBaseline         Float               @default(59)
+  fourPlayerBaseline   Float               @default(79)
+  fivePlayerBaseline   Float               @default(89)
+  sixPlayerBaseline    Float               @default(99)
+  soloScaling          Float               @default(2.1)
+  duoScaling           Float               @default(3)
+  trioScaling          Float               @default(3.2)
+  fourPlayerScaling    Float               @default(3.35)
+  fivePlayerScaling    Float               @default(3.475)
+  sixPlayerScaling     Float               @default(3.5)
+  useAverageTeamRating Boolean             @default(true)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
   @@index([seasonId])
 }

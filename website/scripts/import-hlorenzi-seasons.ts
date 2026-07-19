@@ -715,6 +715,7 @@ async function importSeason(
           }),
           raceCount,
           {
+            algorithm: "HLORENZI",
             baselines: settings.baselines,
             scalingFactors: settings.scalingFactors,
             useAverageTeamRating: settings.useAverageTeamRating,

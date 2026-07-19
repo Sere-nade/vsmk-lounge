@@ -1,6 +1,7 @@
 import {
   DEFAULT_MMR_FORMULA_SETTINGS,
   formulaTeamSizeForPlayerCount,
+  type FormulaTeamSize,
   type MmrFormulaSettings,
 } from "@/lib/mmr-formula-settings";
 import { competitionRanks } from "@/lib/ranking";
@@ -42,6 +43,96 @@ function ratingsForTeam(team: MmrTeamInput): number[] {
 function formulaTeamSizeForTeams(teams: MmrTeamInput[]) {
   const largestTeamSize = Math.max(1, ...teams.map((team) => ratingsForTeam(team).length));
   return formulaTeamSizeForPlayerCount(largestTeamSize);
+}
+
+type Mk8dxLoungeTeamSize = Exclude<FormulaTeamSize, 5>;
+
+// Fixed values from VikeMK's original MK8DX Lounge MMR calculator.
+const MK8DX_LOUNGE_CAPS: Record<Mk8dxLoungeTeamSize, number> = {
+  1: 60,
+  2: 120,
+  3: 180,
+  4: 240,
+  6: 300,
+};
+
+const MK8DX_LOUNGE_SCALING_FACTORS: Record<Mk8dxLoungeTeamSize, number> = {
+  1: 9500,
+  2: 5500,
+  3: 5100,
+  4: 4800,
+  6: 4650,
+};
+
+const MK8DX_LOUNGE_OFFSETS: Record<Mk8dxLoungeTeamSize, number> = {
+  1: 2746.116,
+  2: 1589.856,
+  3: 1474.23,
+  4: 1387.511,
+  6: 1344.151,
+};
+
+function mk8dxLoungeTeamSize(teams: MmrTeamInput[]): Mk8dxLoungeTeamSize {
+  const teamSize = formulaTeamSizeForTeams(teams);
+  // MK8DX Lounge supports FFA, 2v2, 3v3, 4v4, and 6v6. Five-player
+  // teams are not a supported format, so use the six-player constants as a
+  // defensive fallback if malformed data ever reaches this calculator.
+  return teamSize === 5 ? 6 : teamSize;
+}
+
+function mk8dxLoungeWinDelta(
+  teamSize: Mk8dxLoungeTeamSize,
+  winnerMmr: number,
+  loserMmr: number
+): number {
+  const cap = MK8DX_LOUNGE_CAPS[teamSize];
+  const scalingFactor = MK8DX_LOUNGE_SCALING_FACTORS[teamSize];
+  const offset = MK8DX_LOUNGE_OFFSETS[teamSize];
+  return cap / (1 + Math.pow(11, -(loserMmr - winnerMmr - offset) / scalingFactor));
+}
+
+function mk8dxLoungeTieDelta(
+  teamSize: Mk8dxLoungeTeamSize,
+  mmr1: number,
+  mmr2: number
+): number {
+  const cap = MK8DX_LOUNGE_CAPS[teamSize];
+  const scalingFactor = MK8DX_LOUNGE_SCALING_FACTORS[teamSize];
+  const offset = MK8DX_LOUNGE_OFFSETS[teamSize];
+  return (
+    cap /
+      (1 + Math.pow(11, -(Math.abs(mmr1 - mmr2) - offset) / scalingFactor)) -
+    cap / 3
+  );
+}
+
+function calculateMk8dxLoungeMmrChanges(
+  teams: MmrTeamInput[],
+  raceCount: number
+): number[] {
+  const teamSize = mk8dxLoungeTeamSize(teams);
+  const places = competitionRanks(teams.map((team) => team.score)).map((rank) => rank.rank);
+  const raceMultiplier = raceCount / 12;
+
+  return teams.map((team, teamIndex) => {
+    let total = 0;
+    for (let opponentIndex = 0; opponentIndex < teams.length; opponentIndex += 1) {
+      if (teamIndex === opponentIndex) continue;
+      const opponent = teams[opponentIndex];
+
+      if (places[teamIndex] === places[opponentIndex]) {
+        total +=
+          (team.avgMmr < opponent.avgMmr ? 1 : -1) *
+          mk8dxLoungeTieDelta(teamSize, team.avgMmr, opponent.avgMmr);
+      } else if (places[teamIndex] < places[opponentIndex]) {
+        total += mk8dxLoungeWinDelta(teamSize, team.avgMmr, opponent.avgMmr);
+      } else {
+        total -= mk8dxLoungeWinDelta(teamSize, opponent.avgMmr, team.avgMmr);
+      }
+    }
+
+    return Math.round(total * raceMultiplier);
+  });
 }
 
 function calculatePlayerRatingChangeForPosition(
@@ -104,6 +195,10 @@ export function calculateMogiMmrChanges(
   raceCount = 12,
   formula: MmrFormulaSettings = DEFAULT_MMR_FORMULA_SETTINGS
 ): number[] {
+  if (formula.algorithm === "MK8DX_LOUNGE") {
+    return calculateMk8dxLoungeMmrChanges(teams, raceCount);
+  }
+
   const teamSizeKey = formulaTeamSizeForTeams(teams);
   const b = formula.baselines[teamSizeKey];
   const p = formula.scalingFactors[teamSizeKey];
@@ -123,7 +218,7 @@ export function calculateMogiPlayerMmrChanges(
   formula: MmrFormulaSettings = DEFAULT_MMR_FORMULA_SETTINGS
 ): number[][] {
   const teamChanges = calculateMogiMmrChanges(teams, raceCount, formula);
-  if (formula.useAverageTeamRating) {
+  if (formula.algorithm === "MK8DX_LOUNGE" || formula.useAverageTeamRating) {
     return teams.map((team, teamIndex) => {
       const playerCount = team.playerMmrs?.length ?? 1;
       return Array.from({ length: playerCount }, () => teamChanges[teamIndex]);

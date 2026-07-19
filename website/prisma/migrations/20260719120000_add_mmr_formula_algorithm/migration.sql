@@ -1,0 +1,2 @@
+ALTER TABLE "SeasonMmrFormula"
+ADD COLUMN "algorithm" TEXT NOT NULL DEFAULT 'HLORENZI';
