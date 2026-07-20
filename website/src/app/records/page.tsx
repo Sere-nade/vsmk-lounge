@@ -145,7 +145,7 @@ export default async function RecordsPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Records</h1>
+        <h1 className="lounge-heading">Records</h1>
         <p className="mt-1 text-sm text-zinc-500">
           {categoryLabel(category)} all-time highest team scores, grouped by format and tier.
           Tied records show every matching team.
@@ -154,21 +154,21 @@ export default async function RecordsPage({
       <SeasonCategoryTabs basePath="/records" currentCategory={category} />
 
       {recordsByFormat.length === 0 ? (
-        <div className="rounded-lg border border-zinc-800 bg-[#111] p-6 text-center text-zinc-500">
+        <div className="lounge-panel p-6 text-center text-zinc-500">
           No mogis have been posted yet.
         </div>
       ) : (
         <div className="space-y-8">
           {recordsByFormat.map((group) => (
             <section key={group.format} className="space-y-3">
-              <h2 className="text-xl font-semibold">
+            <h2 className="text-xl font-medium">
                 {SEASON_CATEGORY_CODES[category]} {MOGI_FORMAT_LABELS[group.format]}
               </h2>
 
-              <div className="overflow-x-auto border border-[#444]">
-                <table className="w-full min-w-[850px] border-collapse bg-[rgba(33,33,33,0.7)] text-left text-sm text-white">
+            <div className="overflow-x-auto rounded border border-[#454d55]">
+              <table className="lounge-table min-w-[850px] text-left text-sm">
                   <thead>
-                    <tr className="bg-[#222] text-center">
+                <tr className="text-center">
                       <th className="px-3 py-2 text-left font-normal">Tier</th>
                       <th className="px-3 py-2 font-normal">Record</th>
                       <th className="px-3 py-2 text-left font-normal">

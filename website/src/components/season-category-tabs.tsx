@@ -15,23 +15,24 @@ export function SeasonCategoryTabs({
   currentCategory: SeasonCategory;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap justify-center gap-1 border border-[#444] bg-[#151515] p-1">
-      {SEASON_CATEGORIES.map((category) => (
-        <Link
-          key={category}
-          href={`${basePath}?category=${seasonCategoryQueryValue(category)}`}
-          className={`px-3 py-1.5 text-sm no-underline ${
-            category === currentCategory
-              ? "bg-[#53a5ed] !text-white"
-              : "!text-white hover:!bg-[#09c]"
-          }`}
-        >
-          {SEASON_CATEGORY_CODES[category]}
-          <span className="ml-1 hidden text-xs text-zinc-200 sm:inline">
-            {SEASON_CATEGORY_LABELS[category]}
-          </span>
-        </Link>
-      ))}
+    <div className="lounge-selector">
+      <div className="lounge-selector-label">Ladders</div>
+      <div className="lounge-selector-links">
+        {SEASON_CATEGORIES.map((category) => (
+          <Link
+            key={category}
+            href={`${basePath}?category=${seasonCategoryQueryValue(category)}`}
+            className={`lounge-selector-link ${
+              category === currentCategory ? "lounge-selector-link-active" : ""
+            }`}
+          >
+            <strong>{SEASON_CATEGORY_CODES[category]}</strong>
+            <span className="ml-1 hidden text-sm sm:inline">
+              {SEASON_CATEGORY_LABELS[category]}
+            </span>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

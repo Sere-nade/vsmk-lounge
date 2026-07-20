@@ -24,7 +24,7 @@ export default async function LeaderboardPage({
   if (seasons.length === 0) {
     return (
       <div>
-        <h1 className="mb-6 text-center text-2xl">Leaderboard</h1>
+        <h1 className="lounge-heading mb-4">Leaderboard</h1>
         <p className="text-center text-zinc-500">No seasons yet.</p>
       </div>
     );
@@ -34,7 +34,7 @@ export default async function LeaderboardPage({
   if (!selection) {
     return (
       <div>
-        <h1 className="mb-6 text-center text-2xl">Leaderboard</h1>
+        <h1 className="lounge-heading mb-4">Leaderboard</h1>
         <SeasonCategoryTabs basePath="/leaderboard" currentCategory={requestedCategory} />
         <p className="text-center text-zinc-500">
           No {categoryLabel(requestedCategory)} seasons yet.
@@ -75,7 +75,7 @@ export default async function LeaderboardPage({
 
   return (
     <div>
-      <h1 className="mb-4 text-center text-2xl">Leaderboard</h1>
+      <h1 className="lounge-heading mb-4">Leaderboard</h1>
       <SeasonCategoryTabs basePath="/leaderboard" currentCategory={category} />
       <SeasonSelector
         seasons={categorySeasons}

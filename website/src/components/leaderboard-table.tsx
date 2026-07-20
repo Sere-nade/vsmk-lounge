@@ -29,6 +29,12 @@ function fmt(n: number | null, digits = 1): string {
   return n === null ? "-" : n.toFixed(digits);
 }
 
+function parseFilterNumber(value: string): number | null {
+  if (value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function LeaderboardTable({
   players,
   rankTiers,
@@ -43,8 +49,19 @@ export function LeaderboardTable({
   const [sortKey, setSortKey] = useState<SortKey>("mmr");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [search, setSearch] = useState("");
+  const [country, setCountry] = useState("");
+  const [minMmr, setMinMmr] = useState("");
+  const [maxMmr, setMaxMmr] = useState("");
+  const [minEvents, setMinEvents] = useState("");
+  const [maxEvents, setMaxEvents] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const normalizedSearch = search.trim().toLowerCase();
+  const minimumMmr = parseFilterNumber(minMmr);
+  const maximumMmr = parseFilterNumber(maxMmr);
+  const minimumEvents = parseFilterNumber(minEvents);
+  const maximumEvents = parseFilterNumber(maxEvents);
+  const countries = [...new Set(players.map((player) => player.countryCode).filter(Boolean))]
+    .sort((a, b) => String(a).localeCompare(String(b))) as string[];
 
   function toggleSort(key: SortKey) {
     setCurrentPage(1);
@@ -68,9 +85,15 @@ export function LeaderboardTable({
     return compareNumbers(a, b);
   }
 
-  const filteredPlayers = normalizedSearch
-    ? players.filter((player) => player.name.toLowerCase().includes(normalizedSearch))
-    : players;
+  const filteredPlayers = players.filter((player) => {
+    if (normalizedSearch && !player.name.toLowerCase().includes(normalizedSearch)) return false;
+    if (country && player.countryCode !== country) return false;
+    if (minimumMmr !== null && player.mmr < minimumMmr) return false;
+    if (maximumMmr !== null && player.mmr > maximumMmr) return false;
+    if (minimumEvents !== null && player.mogiCount < minimumEvents) return false;
+    if (maximumEvents !== null && player.mogiCount > maximumEvents) return false;
+    return true;
+  });
 
   const realRankByPlayerId = new Map(
     [...players]
@@ -113,9 +136,9 @@ export function LeaderboardTable({
     setCurrentPage(Math.min(Math.max(nextPage, 1), totalPages));
   }
 
-  const headerClass = "cursor-pointer select-none px-3 py-2 font-normal hover:bg-[#09c]";
+  const headerClass = "cursor-pointer select-none hover:bg-[#1b6ec2]";
   const pageButtonClass =
-    "rounded border border-[#444] px-2.5 py-1 text-sm text-white disabled:cursor-not-allowed disabled:opacity-40";
+    "rounded border border-[#6c757d] px-2.5 py-1 text-sm text-white disabled:cursor-not-allowed disabled:opacity-40";
 
   function renderPaginationControls() {
     if (totalPages <= 1) return null;
@@ -136,7 +159,7 @@ export function LeaderboardTable({
             type="button"
             onClick={() => goToPage(pageNumber)}
             className={`${pageButtonClass} ${
-              pageNumber === page ? "bg-[#53a5ed]" : "bg-[#111] hover:bg-[#09c]"
+              pageNumber === page ? "bg-[#1b6ec2]" : "bg-[#343a40] hover:bg-[#1b6ec2]"
             }`}
             aria-current={pageNumber === page ? "page" : undefined}
           >
@@ -156,66 +179,163 @@ export function LeaderboardTable({
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <label className="block w-full max-w-md text-sm">
-          <span className="text-zinc-400">Search player</span>
+    <div className="space-y-4">
+      <div className="lounge-panel grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="block text-sm">
+          <span className="text-zinc-300">Name</span>
           <input
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
               setCurrentPage(1);
             }}
-            placeholder="Type a player name..."
-            className="mt-1 w-full rounded-md border border-[#444] bg-[#111] px-3 py-2 text-white outline-none transition-colors placeholder:text-zinc-600 focus:border-[#09c]"
+            placeholder="Player name"
+            className="lounge-input mt-1"
           />
         </label>
-        <div className="flex flex-col items-start gap-2 sm:items-end">
-          <p className="text-sm text-zinc-500">
-            Showing {showingStart}-{showingEnd} / {sorted.length} players
-            {normalizedSearch && ` (${players.length} total)`}
-          </p>
-          {renderPaginationControls()}
-        </div>
+        <label className="block text-sm">
+          <span className="text-zinc-300">Country</span>
+          <select
+            value={country}
+            onChange={(event) => {
+              setCountry(event.target.value);
+              setCurrentPage(1);
+            }}
+            className="lounge-input mt-1"
+          >
+            <option value="">All countries</option>
+            {countries.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm">
+          <span className="text-zinc-300">Min MMR</span>
+          <input
+            type="number"
+            value={minMmr}
+            onChange={(event) => {
+              setMinMmr(event.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder="No minimum"
+            className="lounge-input mt-1"
+          />
+        </label>
+        <label className="block text-sm">
+          <span className="text-zinc-300">Max MMR</span>
+          <input
+            type="number"
+            value={maxMmr}
+            onChange={(event) => {
+              setMaxMmr(event.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder="No maximum"
+            className="lounge-input mt-1"
+          />
+        </label>
+        <label className="block text-sm">
+          <span className="text-zinc-300">Min Events</span>
+          <input
+            type="number"
+            min="0"
+            value={minEvents}
+            onChange={(event) => {
+              setMinEvents(event.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder="No minimum"
+            className="lounge-input mt-1"
+          />
+        </label>
+        <label className="block text-sm">
+          <span className="text-zinc-300">Max Events</span>
+          <input
+            type="number"
+            min="0"
+            value={maxEvents}
+            onChange={(event) => {
+              setMaxEvents(event.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder="No maximum"
+            className="lounge-input mt-1"
+          />
+        </label>
+        <label className="block text-sm sm:col-span-2 lg:col-span-2">
+          <span className="text-zinc-300">Sort By</span>
+          <select
+            value={sortKey}
+            onChange={(event) => {
+              const nextSort = event.target.value as SortKey;
+              setSortKey(nextSort);
+              setSortDir(nextSort === "name" ? "asc" : "desc");
+              setCurrentPage(1);
+            }}
+            className="lounge-input mt-1"
+          >
+            <option value="mmr">MMR</option>
+            <option value="peakMmr">Peak MMR</option>
+            <option value="name">Name</option>
+            <option value="mogis">Events Played</option>
+            <option value="avgScore">Average Score</option>
+            <option value="winPct">Win Rate</option>
+            <option value="last10">W-L Last 10</option>
+            <option value="avgScoreLast10">Average Score Last 10</option>
+          </select>
+        </label>
       </div>
 
-      <div className="overflow-x-auto border border-[#444]">
-        <table className="w-full border-collapse bg-[rgba(33,33,33,0.7)] text-center text-[15px] font-normal text-white">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm text-zinc-500">
+            Showing {showingStart}-{showingEnd} / {sorted.length} players
+            {sorted.length !== players.length && ` (${players.length} total)`}
+          </p>
+        </div>
+        {renderPaginationControls()}
+      </div>
+
+      <div className="overflow-x-auto rounded border border-[#454d55]">
+        <table className="lounge-table min-w-[960px] text-center text-sm">
         <thead>
-          <tr style={{ backgroundColor: "#222" }}>
-            <td className="px-3 py-2">Rank</td>
-            <td className="w-8"></td>
-            <td className={`text-left ${headerClass}`} onClick={() => toggleSort("name")}>
+          <tr>
+            <th>Rank</th>
+            <th className="w-10" aria-label="Country"></th>
+            <th className={`text-left ${headerClass}`} onClick={() => toggleSort("name")}>
               Player
-            </td>
-            <td className={headerClass} onClick={() => toggleSort("mmr")}>
+            </th>
+            <th className={headerClass} onClick={() => toggleSort("mmr")}>
               MMR
-            </td>
-            <td className={headerClass} onClick={() => toggleSort("peakMmr")}>
+            </th>
+            <th className={headerClass} onClick={() => toggleSort("peakMmr")}>
               Peak MMR
-            </td>
-            <td className={headerClass} onClick={() => toggleSort("winPct")}>
+            </th>
+            <th className={headerClass} onClick={() => toggleSort("winPct")}>
               Win %
-            </td>
-            <td className={headerClass} onClick={() => toggleSort("last10")}>
+            </th>
+            <th className={headerClass} onClick={() => toggleSort("last10")}>
               W - L
               <br />
               <span className="text-xs">Last 10</span>
-            </td>
-            <td className={headerClass} onClick={() => toggleSort("avgScore")}>
+            </th>
+            <th className={headerClass} onClick={() => toggleSort("avgScore")}>
               Avg Score
               <br />
               <span className="text-xs">Overall</span>
-            </td>
-            <td className={headerClass} onClick={() => toggleSort("avgScoreLast10")}>
+            </th>
+            <th className={headerClass} onClick={() => toggleSort("avgScoreLast10")}>
               Avg Score
               <br />
               <span className="text-xs">Last 10</span>
-            </td>
-            <td className="px-3 py-2">Partner Avg</td>
-            <td className={headerClass} onClick={() => toggleSort("mogis")}>
+            </th>
+            <th>Partner Avg</th>
+            <th className={headerClass} onClick={() => toggleSort("mogis")}>
               Mogis
-            </td>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -225,35 +345,32 @@ export function LeaderboardTable({
             return (
               <tr
                 key={p.id}
-                className="border-b border-[#555]"
-                style={rowNumber % 2 === 0 ? { backgroundColor: "rgba(55,55,55,0.7)" } : undefined}
               >
-                <td className="px-3 py-2 text-zinc-300">{playerRank}</td>
+                <td className="text-zinc-300">{playerRank}</td>
                 <td>
                   <CountryFlag countryCode={p.countryCode} />
                 </td>
                 <td className="text-left">
-                  <Link href={playerProfileHref(p, seasonParam, categoryParam)} className="!text-white">
+                  <Link href={playerProfileHref(p, seasonParam, categoryParam)}>
                     {p.name}
                   </Link>
                 </td>
-                <td className="px-3 py-2" style={{ color: getRankForMmr(p.mmr, rankTiers).color }}>
+                <td style={{ color: getRankForMmr(p.mmr, rankTiers).color }}>
                   {p.mmr}
                 </td>
                 <td
-                  className="px-3 py-2"
                   style={{ color: getRankForMmr(p.peakMmr, rankTiers).color }}
                 >
                   {p.peakMmr}
                 </td>
-                <td className="px-3 py-2 text-[#b0f442]">{fmt(p.winPercentage)}</td>
-                <td className="px-3 py-2">
+                <td className="text-[#b0f442]">{fmt(p.winPercentage)}</td>
+                <td>
                   {p.last10Wins}-{p.last10Losses}
                 </td>
-                <td className="px-3 py-2">{fmt(p.averageScore)}</td>
-                <td className="px-3 py-2">{fmt(p.averageScoreLast10)}</td>
-                <td className="px-3 py-2">{fmt(p.partnerAverageScore)}</td>
-                <td className="px-3 py-2 text-zinc-300">{p.mogiCount}</td>
+                <td>{fmt(p.averageScore)}</td>
+                <td>{fmt(p.averageScoreLast10)}</td>
+                <td>{fmt(p.partnerAverageScore)}</td>
+                <td className="text-zinc-300">{p.mogiCount}</td>
               </tr>
             );
           })}

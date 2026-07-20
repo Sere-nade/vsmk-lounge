@@ -14,13 +14,13 @@ export default async function SeasonsPage() {
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-bold">Seasons</h1>
+      <h1 className="lounge-heading mb-4">Seasons</h1>
       <div className="space-y-2">
         {seasons.map((season) => (
           <Link
             key={season.id}
             href={`/seasons/${season.id}`}
-            className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-3 text-sm hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900/50"
+            className="lounge-panel flex items-center justify-between px-4 py-3 text-sm no-underline transition-colors hover:bg-[#343a40]"
           >
             <div className="flex items-center gap-3">
               <span className="font-medium">{season.name}</span>

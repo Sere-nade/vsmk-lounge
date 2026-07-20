@@ -40,39 +40,39 @@ export default function RootLayout({
       lang="en"
       className={`${oswald.variable} ${geistMono.variable} ${roboto.variable} ${rubikMonoOne.variable} dark h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col font-sans text-white">
+      <body className="flex min-h-full flex-col text-white">
         <div className="earth-content" aria-hidden="true">
           <div id="earth" />
         </div>
-        <header className="site-foreground bg-[#222]">
-          <nav className="mx-auto flex max-w-[1500px] items-center px-2 text-[1.2em]">
+        <header className="site-foreground lounge-navbar">
+          <nav className="lounge-shell flex min-h-14 items-center gap-1 overflow-x-auto px-4">
             <Link
               href="/leaderboard"
-              className="!text-white px-3 py-3 no-underline"
+              className="lounge-brand shrink-0 !text-white no-underline"
             >
-              VSMK
+              <span aria-hidden="true">🌐</span> VSMK Lounge
             </Link>
             <Link
               href="/leaderboard"
-              className="!text-white px-3 py-3 no-underline transition-colors hover:!bg-[#09c]"
+              className="lounge-nav-link"
             >
               Leaderboard
             </Link>
             <Link
               href="/stats"
-              className="!text-white px-3 py-3 no-underline transition-colors hover:!bg-[#09c]"
+              className="lounge-nav-link"
             >
               Stats
             </Link>
             <Link
               href="/seasons"
-              className="!text-white px-3 py-3 no-underline transition-colors hover:!bg-[#09c]"
+              className="lounge-nav-link"
             >
               Seasons
             </Link>
             <Link
               href="/records"
-              className="!text-white px-3 py-3 no-underline transition-colors hover:!bg-[#09c]"
+              className="lounge-nav-link"
             >
               Records
             </Link>
@@ -80,7 +80,7 @@ export default function RootLayout({
               href="https://discord.gg/eppyhCER33"
               target="_blank"
               rel="noopener noreferrer"
-              className="!text-white flex items-center gap-2 px-3 py-3 no-underline transition-colors hover:!bg-[#09c]"
+              className="lounge-nav-link flex items-center gap-2"
             >
               <svg
                 aria-hidden="true"
@@ -94,16 +94,16 @@ export default function RootLayout({
             </a>
             <Link
               href="/admin"
-              className="!text-white ml-auto px-3 py-3 no-underline transition-colors hover:!bg-[#09c]"
+              className="lounge-nav-link ml-auto"
             >
               Admin
             </Link>
           </nav>
         </header>
-        <main className="site-foreground mx-auto w-full max-w-[1500px] flex-1 px-4 py-8">
+        <main className="site-foreground lounge-shell w-full flex-1 px-4 py-4">
           {children}
         </main>
-        <footer className="site-foreground border-t-2 border-[#555] bg-[#222] py-2 text-center text-xs text-zinc-400">
+        <footer className="site-foreground mt-4 border-t border-[#454d55] bg-[#343a40] py-3 text-center text-xs text-zinc-300">
           VSMK, made by misete {"\u02da\u025a\u2661\u025e\u02da"}
         </footer>
       </body>

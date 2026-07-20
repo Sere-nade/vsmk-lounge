@@ -45,7 +45,7 @@ function percent(part: number, total: number): number {
 
 function StatCard({ label, value, subLabel }: StatCardProps) {
   return (
-    <div className="border border-[#444] bg-[#222] px-4 py-5 text-center">
+    <div className="lounge-panel px-4 py-5 text-center">
       <div className="text-sm text-zinc-400">{label}</div>
       <div className="mt-2 text-3xl text-white">{value}</div>
       {subLabel && <div className="mt-1 text-xs text-zinc-500">{subLabel}</div>}
@@ -76,8 +76,8 @@ function ChartPanel({
   title: string;
 }) {
   return (
-    <section className="border border-[#444] bg-[rgba(22,22,22,0.7)] p-4">
-      <h2 className="mb-4 text-center text-lg uppercase tracking-wide">{title}</h2>
+    <section className="lounge-panel p-4">
+      <h2 className="mb-4 text-xl font-medium">{title}</h2>
       <div className="space-y-2">{children}</div>
     </section>
   );
@@ -95,7 +95,7 @@ export default async function StatsPage({
   if (seasons.length === 0) {
     return (
       <div>
-        <h1 className="mb-6 text-center text-2xl">Statistics</h1>
+        <h1 className="lounge-heading mb-4">Statistics</h1>
         <p className="text-center text-zinc-500">No seasons yet.</p>
       </div>
     );
@@ -105,7 +105,7 @@ export default async function StatsPage({
   if (!selection) {
     return (
       <div>
-        <h1 className="mb-6 text-center text-2xl">Statistics</h1>
+        <h1 className="lounge-heading mb-4">Statistics</h1>
         <SeasonCategoryTabs basePath="/stats" currentCategory={requestedCategory} />
         <p className="text-center text-zinc-500">
           No {categoryLabel(requestedCategory)} seasons yet.
@@ -184,7 +184,7 @@ export default async function StatsPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-center text-2xl">Statistics</h1>
+      <h1 className="lounge-heading">Statistics</h1>
       </div>
 
       <SeasonCategoryTabs basePath="/stats" currentCategory={category} />
@@ -250,12 +250,12 @@ export default async function StatsPage({
         </ChartPanel>
       </div>
 
-      <section className="border border-[#444] bg-[rgba(22,22,22,0.7)]">
-        <h2 className="border-b border-[#444] bg-[#222] px-3 py-2 text-lg">Divisions</h2>
+      <section className="lounge-panel overflow-hidden">
+        <h2 className="border-b border-[#454d55] bg-[#0a2d61] px-3 py-2 text-lg">Divisions</h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] border-collapse text-left text-sm">
+          <table className="lounge-table min-w-[520px] text-left text-sm">
             <thead>
-              <tr className="bg-[#1d1d1d] text-zinc-300">
+              <tr className="text-zinc-200">
                 <th className="px-3 py-2 font-normal">Division</th>
                 <th className="px-3 py-2 text-right font-normal">Players</th>
                 <th className="px-3 py-2 text-right font-normal">Percentage</th>

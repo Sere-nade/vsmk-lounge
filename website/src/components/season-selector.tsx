@@ -22,20 +22,21 @@ export function SeasonSelector({
   }
 
   return (
-    <div className="mb-4 flex flex-wrap justify-center gap-1 border border-[#444] bg-[#222] p-1">
-      {seasons.map((s) => (
-        <Link
-          key={s.id}
-          href={hrefForSeason(s)}
-          className={`px-3 py-1.5 text-sm no-underline ${
-            s.id === currentSeasonId
-              ? "bg-[#53a5ed] !text-white"
-              : "!text-white hover:!bg-[#09c]"
-          }`}
-        >
-          {s.name}
-        </Link>
-      ))}
+    <div className="lounge-selector">
+      <div className="lounge-selector-label">Seasons</div>
+      <div className="lounge-selector-links">
+        {seasons.map((s) => (
+          <Link
+            key={s.id}
+            href={hrefForSeason(s)}
+            className={`lounge-selector-link ${
+              s.id === currentSeasonId ? "lounge-selector-link-active" : ""
+            }`}
+          >
+            {s.name}
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
