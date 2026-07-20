@@ -41,7 +41,10 @@ export default function RootLayout({
       className={`${oswald.variable} ${geistMono.variable} ${roboto.variable} ${rubikMonoOne.variable} dark h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans text-white">
-        <header className="bg-[#222]">
+        <div className="earth-content" aria-hidden="true">
+          <div id="earth" />
+        </div>
+        <header className="site-foreground bg-[#222]">
           <nav className="mx-auto flex max-w-[1500px] items-center px-2 text-[1.2em]">
             <Link
               href="/leaderboard"
@@ -97,8 +100,10 @@ export default function RootLayout({
             </Link>
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-8">{children}</main>
-        <footer className="border-t-2 border-[#555] bg-[#222] py-2 text-center text-xs text-zinc-400">
+        <main className="site-foreground mx-auto w-full max-w-[1500px] flex-1 px-4 py-8">
+          {children}
+        </main>
+        <footer className="site-foreground border-t-2 border-[#555] bg-[#222] py-2 text-center text-xs text-zinc-400">
           VSMK, made by misete {"\u02da\u025a\u2661\u025e\u02da"}
         </footer>
       </body>
