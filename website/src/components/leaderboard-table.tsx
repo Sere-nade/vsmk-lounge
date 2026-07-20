@@ -300,7 +300,7 @@ export function LeaderboardTable({
       </div>
 
       <div className="overflow-x-auto rounded border border-[#454d55]">
-        <table className="lounge-table min-w-[960px] text-center text-sm">
+        <table className="lounge-table min-w-[1200px] text-center">
         <thead>
           <tr>
             <th>Rank</th>

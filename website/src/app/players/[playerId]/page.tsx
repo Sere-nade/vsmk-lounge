@@ -299,13 +299,13 @@ export default async function PlayerProfilePage({
       </section>
 
       <div className="overflow-x-auto rounded border border-[#454d55]">
-        <table className="lounge-table min-w-[820px] text-center text-sm">
+        <table className="lounge-table min-w-[1040px] text-center">
           <thead>
             <tr>
               <th>#</th>
               <th>Date</th>
               <th>Tier</th>
-              <th className="text-left">Format</th>
+              <th>Format</th>
               <th>Races</th>
               <th>Rank</th>
               <th>Score</th>
@@ -329,7 +329,7 @@ export default async function PlayerProfilePage({
                       {formatDate(adjustment.adjustedAt, "MMM d, yyyy, h:mm a")}
                     </td>
                     <td className="px-2 py-1.5">-</td>
-                    <td className="px-2 py-1.5 text-left">Adjustment</td>
+                    <td className="px-2 py-1.5">Adjustment</td>
                     <td className="px-2 py-1.5">-</td>
                     <td className="px-2 py-1.5">-</td>
                     <td className="px-2 py-1.5">-</td>
@@ -368,7 +368,7 @@ export default async function PlayerProfilePage({
                     </Link>
                   </td>
                   <td className="px-2 py-1.5">{formatMogiTierLabel(mogi.tier)}</td>
-                  <td className="px-2 py-1.5 text-left">{MOGI_FORMAT_LABELS[mogi.format]}</td>
+                  <td className="px-2 py-1.5">{MOGI_FORMAT_LABELS[mogi.format]}</td>
                   <td className="px-2 py-1.5">{mogi.raceCount}</td>
                   <td className="px-2 py-1.5">
                     {playerRank == null ? "-" : ordinal(playerRank)}

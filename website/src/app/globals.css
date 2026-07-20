@@ -14,6 +14,10 @@
   --lounge-panel-alt: rgb(47 47 47 / 88%);
 }
 
+html {
+  font-size: 16px;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -30,12 +34,13 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
 }
 
 .lounge-shell {
-  max-width: 1140px;
+  width: 100%;
+  max-width: 1680px;
   margin-inline: auto;
 }
 
@@ -45,8 +50,8 @@ body {
 }
 
 .lounge-brand {
-  padding: 0.9rem 1rem 0.9rem 0;
-  font-size: 1.25rem;
+  padding: 1rem 1.15rem 1rem 0;
+  font-size: 1.35rem;
   font-weight: 400;
   white-space: nowrap;
 }
@@ -55,8 +60,8 @@ body {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  min-height: 3.5rem;
-  padding: 0.75rem;
+  min-height: 3.85rem;
+  padding: 0.85rem 0.9rem;
   color: rgb(255 255 255 / 76%) !important;
   text-decoration: none !important;
   white-space: nowrap;
@@ -71,8 +76,8 @@ body {
 .lounge-selector {
   display: grid;
   grid-template-columns: minmax(7rem, auto) 1fr;
-  min-height: 2.5rem;
-  margin-bottom: 1rem;
+  min-height: 3rem;
+  margin-bottom: 1.2rem;
   overflow: hidden;
   border: 1px solid var(--lounge-border);
   border-radius: 0.25rem;
@@ -82,7 +87,7 @@ body {
 .lounge-selector-label {
   display: flex;
   align-items: center;
-  padding: 0.45rem 0.85rem;
+  padding: 0.65rem 1rem;
   font-weight: 600;
   color: #f8f9fa;
 }
@@ -97,7 +102,7 @@ body {
 .lounge-selector-link {
   display: inline-flex;
   align-items: center;
-  padding: 0.45rem 0.8rem;
+  padding: 0.65rem 1rem;
   color: rgb(255 255 255 / 70%) !important;
   text-decoration: none !important;
 }
@@ -115,18 +120,18 @@ body {
 }
 
 .lounge-heading {
-  font-size: clamp(2rem, 4vw, 2.5rem);
+  font-size: clamp(2.25rem, 4vw, 2.85rem);
   font-weight: 500;
   line-height: 1.2;
 }
 
 .lounge-input {
   width: 100%;
-  min-height: 2.4rem;
+  min-height: 2.75rem;
   border: 1px solid #6c757d;
   border-radius: 0.25rem;
   background: rgb(52 58 64 / 94%);
-  padding: 0.4rem 0.65rem;
+  padding: 0.5rem 0.75rem;
   color: #f8f9fa;
   outline: none;
 }
@@ -144,6 +149,8 @@ body {
   width: 100%;
   border-collapse: collapse;
   color: #f8f9fa;
+  font-size: 1rem;
+  line-height: 1.4;
 }
 
 .lounge-table thead tr {
@@ -153,11 +160,17 @@ body {
 .lounge-table th,
 .lounge-table td {
   border: 1px solid var(--lounge-border);
-  padding: 0.55rem 0.7rem;
+  padding: 0.75rem 0.9rem;
+  text-align: center;
 }
 
 .lounge-table th {
   font-weight: 600;
+}
+
+.lounge-table th.text-left,
+.lounge-table td.text-left {
+  text-align: left;
 }
 
 .lounge-table tbody tr:nth-child(odd) {
@@ -239,6 +252,18 @@ body {
   #earth {
     width: 50%;
     padding-bottom: 50%;
+  }
+}
+
+@media (min-width: 1024px) {
+  html {
+    font-size: 17px;
+  }
+}
+
+@media (min-width: 1440px) {
+  html {
+    font-size: 18px;
   }
 }
 
