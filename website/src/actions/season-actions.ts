@@ -339,10 +339,9 @@ export async function createSeasonAction(
   if (
     !Number.isFinite(carryoverPercent) ||
     !Number.isInteger(carryoverPercent) ||
-    carryoverPercent < 0 ||
-    carryoverPercent > 100
+    carryoverPercent < 0
   ) {
-    return { error: "Carryover must be a whole percent from 0 to 100." };
+    return { error: "Carryover must be a whole percentage of 0 or more." };
   }
   if (usesCarryover && !carryoverSourceSeasonId) {
     return { error: "Choose the season to copy players from." };
