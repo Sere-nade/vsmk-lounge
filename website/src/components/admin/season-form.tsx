@@ -177,10 +177,45 @@ export function SeasonForm({
             />
           </div>
         </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-sm font-medium" htmlFor="carryoverMinimumMmr">
+              Starting MMR floor
+            </label>
+            <input
+              id="carryoverMinimumMmr"
+              name="carryoverMinimumMmr"
+              type="number"
+              min={MIN_MMR}
+              max={MAX_MMR}
+              step={1}
+              placeholder="Season minimum"
+              disabled={playerBaseMode !== "carryover"}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium" htmlFor="carryoverMaximumMmr">
+              Starting MMR ceiling
+            </label>
+            <input
+              id="carryoverMaximumMmr"
+              name="carryoverMaximumMmr"
+              type="number"
+              min={MIN_MMR}
+              max={MAX_MMR}
+              step={1}
+              placeholder="No extra ceiling"
+              disabled={playerBaseMode !== "carryover"}
+              className={inputClass}
+            />
+          </div>
+        </div>
         <p className="mt-2 text-xs text-zinc-500">
           70% means players keep 70% of their distance from the old season median. 0% puts everyone
           at the median and 100% copies MMR unchanged. Above 100%, every player&apos;s MMR is scaled
           proportionally so a larger rank scale raises both the top and lower parts of the ladder.
+          The optional floor and ceiling are applied after that calculation.
         </p>
       </fieldset>
       {state?.error && <p className="text-sm text-rose-600 dark:text-rose-400">{state.error}</p>}

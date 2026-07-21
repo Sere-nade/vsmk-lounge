@@ -58,6 +58,43 @@ export function SeasonCarryoverForm({
         </p>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-sm font-medium" htmlFor="carryoverMinimumMmr">
+            Starting MMR floor
+          </label>
+          <input
+            id="carryoverMinimumMmr"
+            name="carryoverMinimumMmr"
+            type="number"
+            min={-100000}
+            max={20000}
+            step={1}
+            placeholder="Season minimum"
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium" htmlFor="carryoverMaximumMmr">
+            Starting MMR ceiling
+          </label>
+          <input
+            id="carryoverMaximumMmr"
+            name="carryoverMaximumMmr"
+            type="number"
+            min={-100000}
+            max={20000}
+            step={1}
+            placeholder="No extra ceiling"
+            className={inputClass}
+          />
+        </div>
+        <p className="sm:col-span-2 text-sm text-zinc-500">
+          These limits apply after scaling. For example, a floor of 500 and ceiling of 15500 keeps
+          every carried starting MMR inside that range.
+        </p>
+      </div>
+
       <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
         <input type="checkbox" name="confirm" value="yes" required className="mt-0.5" />
         <span>

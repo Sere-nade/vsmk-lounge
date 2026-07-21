@@ -75,7 +75,8 @@ async function getSeasonCarryoverRows(
   tx: Prisma.TransactionClient,
   sourceSeasonId: string,
   carryoverPercent: number,
-  minimumMmr: number
+  minimumStartingMmr: number,
+  maximumStartingMmr: number
 ): Promise<CarryoverRow[]> {
   const sourceSeason = await tx.season.findUniqueOrThrow({
     where: { id: sourceSeasonId },
@@ -170,9 +171,12 @@ async function getSeasonCarryoverRows(
   const carryoverFactor = carryoverPercent / 100;
   return currentRows.map((row) => ({
     playerId: row.playerId,
-    mmr: clampMmr(
-      Math.round(carryoverMmr(row.mmr, seasonMedian, carryoverFactor)),
-      minimumMmr
+    mmr: Math.max(
+      minimumStartingMmr,
+      Math.min(
+        maximumStartingMmr,
+        Math.round(carryoverMmr(row.mmr, seasonMedian, carryoverFactor))
+      )
     ),
   }));
 }
@@ -322,6 +326,12 @@ export async function createSeasonAction(
   const playerBaseMode = String(formData.get("playerBaseMode") ?? "fresh");
   const carryoverSourceSeasonId = String(formData.get("carryoverSourceSeasonId") ?? "").trim();
   const carryoverPercent = Number(formData.get("carryoverPercent") ?? 70);
+  const rawCarryoverMinimumMmr = String(formData.get("carryoverMinimumMmr") ?? "").trim();
+  const rawCarryoverMaximumMmr = String(formData.get("carryoverMaximumMmr") ?? "").trim();
+  const carryoverMinimumMmr =
+    rawCarryoverMinimumMmr === "" ? minimumMmr : Number(rawCarryoverMinimumMmr);
+  const carryoverMaximumMmr =
+    rawCarryoverMaximumMmr === "" ? MAX_MMR : Number(rawCarryoverMaximumMmr);
   const usesCarryover = playerBaseMode === "carryover";
 
   if (!name) return { error: "Name is required." };
@@ -356,6 +366,28 @@ export async function createSeasonAction(
   }
   if (usesCarryover && !carryoverSourceSeasonId) {
     return { error: "Choose the season to copy players from." };
+  }
+  if (
+    usesCarryover &&
+    (!Number.isFinite(carryoverMinimumMmr) ||
+      !Number.isInteger(carryoverMinimumMmr) ||
+      carryoverMinimumMmr < minimumMmr ||
+      carryoverMinimumMmr > MAX_MMR)
+  ) {
+    return {
+      error: `Starting MMR floor must be a whole number from ${minimumMmr} to ${MAX_MMR}.`,
+    };
+  }
+  if (
+    usesCarryover &&
+    (!Number.isFinite(carryoverMaximumMmr) ||
+      !Number.isInteger(carryoverMaximumMmr) ||
+      carryoverMaximumMmr < carryoverMinimumMmr ||
+      carryoverMaximumMmr > MAX_MMR)
+  ) {
+    return {
+      error: `Starting MMR ceiling must be a whole number from ${carryoverMinimumMmr} to ${MAX_MMR}.`,
+    };
   }
 
   const currentSeason = await prisma.season.findFirst({ where: { isActive: true, category } });
@@ -400,7 +432,8 @@ export async function createSeasonAction(
         tx,
         sourceSeason.id,
         carryoverPercent,
-        minimumMmr
+        carryoverMinimumMmr,
+        carryoverMaximumMmr
       );
       if (carryoverRows.length > 0) {
         await tx.playerSeasonPlacement.createMany({
@@ -431,6 +464,8 @@ export async function reapplySeasonCarryoverAction(
   const targetSeasonId = String(formData.get("targetSeasonId") ?? "").trim();
   const sourceSeasonId = String(formData.get("sourceSeasonId") ?? "").trim();
   const carryoverPercent = Number(formData.get("carryoverPercent"));
+  const rawCarryoverMinimumMmr = String(formData.get("carryoverMinimumMmr") ?? "").trim();
+  const rawCarryoverMaximumMmr = String(formData.get("carryoverMaximumMmr") ?? "").trim();
   const confirmed = formData.get("confirm") === "yes";
 
   if (!targetSeasonId || !sourceSeasonId) {
@@ -476,12 +511,42 @@ export async function reapplySeasonCarryoverAction(
   }
 
   const minimumMmr = Number(minimumMmrRows[0]?.minimumMmr ?? DEFAULT_MINIMUM_MMR);
+  const carryoverMinimumMmr =
+    rawCarryoverMinimumMmr === "" ? minimumMmr : Number(rawCarryoverMinimumMmr);
+  const carryoverMaximumMmr =
+    rawCarryoverMaximumMmr === "" ? MAX_MMR : Number(rawCarryoverMaximumMmr);
+  if (
+    !Number.isFinite(carryoverMinimumMmr) ||
+    !Number.isInteger(carryoverMinimumMmr) ||
+    carryoverMinimumMmr < minimumMmr ||
+    carryoverMinimumMmr > MAX_MMR
+  ) {
+    return {
+      error: `Starting MMR floor must be a whole number from ${minimumMmr} to ${MAX_MMR}.`,
+    };
+  }
+  if (
+    !Number.isFinite(carryoverMaximumMmr) ||
+    !Number.isInteger(carryoverMaximumMmr) ||
+    carryoverMaximumMmr < carryoverMinimumMmr ||
+    carryoverMaximumMmr > MAX_MMR
+  ) {
+    return {
+      error: `Starting MMR ceiling must be a whole number from ${carryoverMinimumMmr} to ${MAX_MMR}.`,
+    };
+  }
   let replacedCount = 0;
 
   await prisma.$transaction(
     async (tx) => {
       const [carryoverRows, protectedPlacements] = await Promise.all([
-        getSeasonCarryoverRows(tx, sourceSeasonId, carryoverPercent, minimumMmr),
+        getSeasonCarryoverRows(
+          tx,
+          sourceSeasonId,
+          carryoverPercent,
+          carryoverMinimumMmr,
+          carryoverMaximumMmr
+        ),
         tx.playerSeasonPlacement.findMany({
           where: { seasonId: targetSeasonId, source: { not: "CARRYOVER" } },
           select: { playerId: true },
