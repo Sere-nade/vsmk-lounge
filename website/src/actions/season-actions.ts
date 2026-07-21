@@ -33,6 +33,7 @@ export type SeasonMmrFormulaFormState = { error?: string; success?: string } | u
 export type SeasonPlacementRulesFormState = { error?: string; success?: string } | undefined;
 export type SetActiveSeasonFormState = { error?: string; success?: string } | undefined;
 export type SeasonDeleteFormState = { error?: string; success?: string } | undefined;
+export type SeasonCarryoverFormState = { error?: string; success?: string } | undefined;
 
 type PostedMmrFormula = {
   algorithm?: unknown;
@@ -58,6 +59,16 @@ function median(values: number[]): number {
   const middle = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 1) return sorted[middle];
   return (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function carryoverMmr(mmr: number, seasonMedian: number, carryoverFactor: number): number {
+  // A soft reset (0-100%) compresses players toward the old season median.
+  // Above 100%, scale from zero so lower-rated players are raised too instead of
+  // being pushed farther below the median.
+  if (carryoverFactor <= 1) {
+    return seasonMedian + (mmr - seasonMedian) * carryoverFactor;
+  }
+  return mmr * carryoverFactor;
 }
 
 async function getSeasonCarryoverRows(
@@ -160,7 +171,7 @@ async function getSeasonCarryoverRows(
   return currentRows.map((row) => ({
     playerId: row.playerId,
     mmr: clampMmr(
-      Math.round(seasonMedian + (row.mmr - seasonMedian) * carryoverFactor),
+      Math.round(carryoverMmr(row.mmr, seasonMedian, carryoverFactor)),
       minimumMmr
     ),
   }));
@@ -338,10 +349,10 @@ export async function createSeasonAction(
   }
   if (
     !Number.isFinite(carryoverPercent) ||
-    !Number.isInteger(carryoverPercent) ||
-    carryoverPercent < 0
+    carryoverPercent < 0 ||
+    carryoverPercent > 1000
   ) {
-    return { error: "Carryover must be a whole percentage of 0 or more." };
+    return { error: "Carryover must be a percentage from 0 to 1000." };
   }
   if (usesCarryover && !carryoverSourceSeasonId) {
     return { error: "Choose the season to copy players from." };
@@ -409,6 +420,117 @@ export async function createSeasonAction(
   revalidatePath("/leaderboard");
   revalidatePath("/stats");
   redirect("/admin/seasons");
+}
+
+export async function reapplySeasonCarryoverAction(
+  _prevState: SeasonCarryoverFormState,
+  formData: FormData
+): Promise<SeasonCarryoverFormState> {
+  if (!(await hasCurrentAdminAccount())) return { error: "Unauthorized." };
+
+  const targetSeasonId = String(formData.get("targetSeasonId") ?? "").trim();
+  const sourceSeasonId = String(formData.get("sourceSeasonId") ?? "").trim();
+  const carryoverPercent = Number(formData.get("carryoverPercent"));
+  const confirmed = formData.get("confirm") === "yes";
+
+  if (!targetSeasonId || !sourceSeasonId) {
+    return { error: "Choose both the season to repair and the source season." };
+  }
+  if (targetSeasonId === sourceSeasonId) {
+    return { error: "A season cannot copy its player base from itself." };
+  }
+  if (
+    !Number.isFinite(carryoverPercent) ||
+    carryoverPercent < 0 ||
+    carryoverPercent > 1000
+  ) {
+    return { error: "Carryover must be a percentage from 0 to 1000." };
+  }
+  if (!confirmed) {
+    return { error: "Confirm that you want to replace the carried starting MMR values." };
+  }
+
+  const [targetSeason, sourceSeason, minimumMmrRows] = await Promise.all([
+    prisma.season.findUnique({
+      where: { id: targetSeasonId },
+      select: { id: true, category: true },
+    }),
+    prisma.season.findUnique({
+      where: { id: sourceSeasonId },
+      select: { id: true, category: true },
+    }),
+    prisma.$queryRaw<{ minimumMmr: number }[]>`
+      SELECT "minimumMmr" AS "minimumMmr"
+      FROM "Season"
+      WHERE "id" = ${targetSeasonId}
+      LIMIT 1
+    `,
+  ]);
+
+  if (!targetSeason || !sourceSeason) return { error: "One of the seasons was not found." };
+  if (
+    normalizeSeasonCategory(targetSeason.category) !==
+    normalizeSeasonCategory(sourceSeason.category)
+  ) {
+    return { error: "Carryover seasons must use the same category." };
+  }
+
+  const minimumMmr = Number(minimumMmrRows[0]?.minimumMmr ?? DEFAULT_MINIMUM_MMR);
+  let replacedCount = 0;
+
+  await prisma.$transaction(
+    async (tx) => {
+      const [carryoverRows, protectedPlacements] = await Promise.all([
+        getSeasonCarryoverRows(tx, sourceSeasonId, carryoverPercent, minimumMmr),
+        tx.playerSeasonPlacement.findMany({
+          where: { seasonId: targetSeasonId, source: { not: "CARRYOVER" } },
+          select: { playerId: true },
+        }),
+      ]);
+      const protectedPlayerIds = new Set(protectedPlacements.map((row) => row.playerId));
+      const replacementRows = carryoverRows.filter(
+        (row) => !protectedPlayerIds.has(row.playerId)
+      );
+
+      await tx.playerSeasonPlacement.deleteMany({
+        where: { seasonId: targetSeasonId, source: "CARRYOVER" },
+      });
+      if (replacementRows.length > 0) {
+        await tx.playerSeasonPlacement.createMany({
+          data: replacementRows.map((row) => ({
+            seasonId: targetSeasonId,
+            playerId: row.playerId,
+            mmr: row.mmr,
+            source: "CARRYOVER",
+          })),
+        });
+      }
+      replacedCount = replacementRows.length;
+
+      const baseMmrByPlayerId = await getSeasonBaseMmrByPlayerId(tx, targetSeasonId);
+      await recalculateSeasonMmr(tx, targetSeasonId, baseMmrByPlayerId, {
+        forceRecalculateImportedMogis: true,
+      });
+    },
+    { timeout: 120000 }
+  );
+
+  const mogis = await prisma.mogi.findMany({
+    where: { seasonId: targetSeasonId },
+    select: { id: true },
+  });
+  revalidatePath("/admin/seasons");
+  revalidatePath("/admin/players");
+  revalidatePath("/leaderboard");
+  revalidatePath("/records");
+  revalidatePath("/seasons");
+  revalidatePath("/stats");
+  revalidatePath(`/seasons/${targetSeasonId}`);
+  for (const mogi of mogis) revalidatePath(`/mogis/${mogi.id}`);
+
+  return {
+    success: `Rebalanced ${replacedCount} carried players and recalculated the season.`,
+  };
 }
 
 export async function updateSeasonMinimumMmrAction(

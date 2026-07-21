@@ -109,6 +109,12 @@ export default async function AdminSeasonsPage() {
                     >
                       Edit placements
                     </Link>
+                    <Link
+                      href={`/admin/seasons/${season.id}/carryover`}
+                      className="rounded-md border border-zinc-300 px-3 py-1.5 text-xs font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+                    >
+                      Rebalance carryover
+                    </Link>
                   </div>
                   {canDeleteSeasons && (
                     <SeasonDeleteForm

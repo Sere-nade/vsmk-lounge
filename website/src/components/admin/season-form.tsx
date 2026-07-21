@@ -169,7 +169,8 @@ export function SeasonForm({
               name="carryoverPercent"
               type="number"
               min={0}
-              step={1}
+              max={1000}
+              step={0.1}
               defaultValue={70}
               disabled={playerBaseMode !== "carryover"}
               className={inputClass}
@@ -178,7 +179,8 @@ export function SeasonForm({
         </div>
         <p className="mt-2 text-xs text-zinc-500">
           70% means players keep 70% of their distance from the old season median. 0% puts everyone
-          at the median, 100% copies MMR unchanged, and values above 100% expand the MMR spread.
+          at the median and 100% copies MMR unchanged. Above 100%, every player&apos;s MMR is scaled
+          proportionally so a larger rank scale raises both the top and lower parts of the ladder.
         </p>
       </fieldset>
       {state?.error && <p className="text-sm text-rose-600 dark:text-rose-400">{state.error}</p>}
