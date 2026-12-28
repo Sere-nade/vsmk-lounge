@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
+import { FFA_TABLE_COLOR, TEAM_TABLE_COLORS } from "@/lib/table-style";
 
 type RenderPlayer = {
   flag: string | null;
@@ -129,6 +130,22 @@ function parseTableText(tableText: string): RenderTeam[] {
   const populated = teams.filter((team) => team.players.length > 0);
   if (populated.length === 0) {
     throw new Error("The table text did not contain any player rows.");
+  }
+
+  // An FFA can also be pasted as one block per player
+  if (
+    populated.length > 2 &&
+    populated.every((team) => team.players.length === 1 && !team.color && !team.penalty)
+  ) {
+    return [
+      {
+        color: null,
+        name: "Free for All",
+        penalty: 0,
+        players: populated.flatMap((team) => team.players),
+        tag: "FFA",
+      },
+    ];
   }
 
   return populated;
@@ -287,7 +304,7 @@ export async function generateLocalTableImage({
     await page.evaluate("globalThis.__name = (target) => target");
 
     const dataUrl = await page.evaluate(
-      ({ date, suppliedRaceCount, tableTeams }) => {
+      ({ date, ffaColor, suppliedRaceCount, tableTeams, teamColors }) => {
         type CanvasTeam = RenderTeam & {
           background: string;
           colorValue: number;
@@ -345,7 +362,8 @@ export async function generateLocalTableImage({
 
         const teamColor = (
           team: RenderTeam,
-          used: number[]
+          index: number,
+          isFfa: boolean
         ): Pick<CanvasTeam, "background" | "colorValue" | "hue" | "saturation"> => {
           const explicit = escapeColor(team.color);
           if (explicit) {
@@ -358,30 +376,13 @@ export async function generateLocalTableImage({
             };
           }
 
-          let hash = 122;
-          for (const character of team.tag.toLowerCase()) {
-            if (character !== " ") hash += character.charCodeAt(0) * 12;
-          }
-          while (used.some((other) => ((Math.abs(hash - other) + 256) % 256) < 10)) {
-            hash += 10;
-          }
-          hash %= 256;
-          used.push(hash);
-          const saturation =
-            team.tag === ""
-              ? 0
-              : 0.1 +
-                (hash >= 150 && hash <= 215
-                  ? hash >= 165 && hash <= 200
-                    ? 0.4
-                    : 0.6
-                  : 0.8);
-          const hue = hash / 256;
+          const automatic = isFfa ? ffaColor : teamColors[index % teamColors.length];
+          const hsv = hexToHsv(automatic);
           return {
-            background: hsvToHex(hue, saturation, 1),
-            colorValue: 1,
-            hue,
-            saturation,
+            background: automatic,
+            colorValue: hsv.v,
+            hue: hsv.h,
+            saturation: hsv.s,
           };
         };
 
@@ -444,12 +445,11 @@ export async function generateLocalTableImage({
         }));
         sourceTeams.sort((a, b) => b.score - a.score || a.tag.localeCompare(b.tag));
         const ranks = competitionRanks(sourceTeams.map((team) => team.score));
-        const usedColors: number[] = [];
         const teams = sourceTeams.map(
           (team, index) =>
             ({
               ...team,
-              ...teamColor(team, usedColors),
+              ...teamColor(team, index, sourceTeams.length === 1),
               height: 0,
               rank: ranks[index],
               top: 0,
@@ -755,7 +755,13 @@ export async function generateLocalTableImage({
 
         return canvas.toDataURL("image/png");
       },
-      { date: dateLabel(playedAt), suppliedRaceCount: exactRaceCount, tableTeams: teams }
+      {
+        date: dateLabel(playedAt),
+        ffaColor: FFA_TABLE_COLOR,
+        suppliedRaceCount: exactRaceCount,
+        tableTeams: teams,
+        teamColors: TEAM_TABLE_COLORS,
+      }
     );
 
     const encoded = dataUrl.split(",", 2)[1];

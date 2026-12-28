@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { hasCurrentAdminAccount } from "@/lib/current-admin";
 import { buildHlorenziText, generateHlorenziTableImage } from "@/lib/hlorenzi";
+import { scoreSeparatorOf } from "@/lib/table-style";
 import { calculateMogiPlayerMmrChanges } from "@/lib/mmr";
 import { getSeasonMmrFormulaSettings } from "@/lib/mmr-formula-settings";
 import { clampMmr, DEFAULT_MINIMUM_MMR } from "@/lib/mmr-limits";
@@ -362,7 +363,8 @@ export async function createMogiAction(input: CreateMogiInput): Promise<CreateMo
     data.teams.map((team) => ({
       tag: team.tag,
       players: tablePlayersForSubmittedTeam(team, nameByPlayerId, data.raceCount),
-    }))
+    })),
+    scoreSeparatorOf(data.sourceText)
   );
 
   let tableImage: Uint8Array<ArrayBuffer>;

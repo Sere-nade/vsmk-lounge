@@ -14,7 +14,10 @@ export type ParseResult = { ok: true; teams: ParsedTeam[] } | { ok: false; error
 
 // Trailing "|" is optional - gb.hlorenzi.com/table's export ends every score list with one
 // (e.g. "misete 36|30|26|"), but a hand-typed paste might not include it.
-const PLAYER_LINE = /^(.+?)\s+(\d+(?:\|\d+)*)\|?$/;
+// MK8DX tables separate the GPs with "+" instead.
+const PLAYER_LINE = /^(.+?)\s+(\d+(?:[|+]\d+)*)\|?$/;
+// Country flag written after a name, e.g. "misete [FR]"
+const FLAG_SUFFIX = /\s+\[[a-z]{2}\]$/i;
 const COMBINED_SUB_NAME = /^(.+?)\((\d+)\)\/(.+?)\((\d+)\)$/;
 
 function splitCombinedSubScores(
@@ -73,7 +76,11 @@ function splitCombinedSubScores(
  * here (that happens in the caller, since this only knows what it parsed).
  */
 export function parseMogiPasteText(raw: string): ParseResult {
-  const normalized = raw.replace(/\r\n/g, "\n").trim();
+  const normalized = raw
+    .replace(/\r\n/g, "\n")
+    .trim()
+    .replace(/^#title\b.*\n?/i, "")
+    .trim();
   if (!normalized) {
     return { ok: false, error: "Paste your mogi data above." };
   }
@@ -103,8 +110,8 @@ export function parseMogiPasteText(raw: string): ParseResult {
         return { ok: false, error: `Could not parse line: "${line}"` };
       }
       const [, name, scoreStr] = match;
-      const scores = scoreStr.split("|").map(Number);
-      const trimmedName = name.trim();
+      const scores = scoreStr.split(/[|+]/).map(Number);
+      const trimmedName = name.trim().replace(FLAG_SUFFIX, "");
       const subMatch = trimmedName.match(COMBINED_SUB_NAME);
       if (subMatch) {
         const [, starterName, starterRacesText, subName, subRacesText] = subMatch;

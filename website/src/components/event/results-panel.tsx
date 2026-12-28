@@ -104,7 +104,7 @@ export function ResultsPanel({
         <CopyButton
           label="Copy for the Lounge admin form"
           disabled={!done}
-          text={() => loungeTable(lineup, points)}
+          text={() => loungeTable(lineup, points, event.pointSystem)}
         />
       </div>
     </Panel>

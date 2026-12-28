@@ -2,17 +2,7 @@ import Link from "next/link";
 import { ordinal, rankIcon } from "@/lib/ranking";
 import type { MogiTeamRow } from "@/lib/mogi-view-types";
 import { playerProfileHref } from "@/lib/player-urls";
-
-const TEAM_PALETTES = [
-  { from: "#e83d19", to: "#ff8a1f", ink: "#190600" },
-  { from: "#f08c16", to: "#ffd43b", ink: "#1a1000" },
-  { from: "#d4b61f", to: "#8cc63f", ink: "#101500" },
-  { from: "#51ad45", to: "#19a99b", ink: "#001713" },
-  { from: "#168fbf", to: "#326bd1", ink: "#00101c" },
-  { from: "#7352c7", to: "#b649b5", ink: "#130519" },
-  { from: "#c43f75", to: "#ed5e62", ink: "#1b0309" },
-  { from: "#65727d", to: "#929ca3", ink: "#090b0c" },
-];
+import { FFA_TABLE_COLOR, TEAM_TABLE_COLORS } from "@/lib/table-style";
 
 function subLabel(player: MogiTeamRow["players"][number]): string | null {
   const labels: string[] = [];
@@ -34,6 +24,7 @@ export function MogiTableView({
   seasonParam?: string;
 }) {
   const raceCount = teams[0]?.players[0]?.raceScores.length ?? 0;
+  const isFfa = teams.length === 12;
   const playerColumns = `minmax(9rem, 1fr) repeat(${raceCount}, 4rem) 4.75rem`;
   const boardColumns = `5.75rem minmax(25rem, 1fr) 6rem`;
 
@@ -64,7 +55,9 @@ export function MogiTableView({
 
         <div className="divide-y-2 divide-[#161616]">
           {teams.map((team, index) => {
-            const palette = TEAM_PALETTES[index % TEAM_PALETTES.length];
+            const background = isFfa
+              ? FFA_TABLE_COLOR
+              : TEAM_TABLE_COLORS[index % TEAM_TABLE_COLORS.length];
 
             return (
               <section
@@ -72,8 +65,8 @@ export function MogiTableView({
                 className="grid min-h-20 items-stretch"
                 style={{
                   gridTemplateColumns: boardColumns,
-                  color: palette.ink,
-                  background: `linear-gradient(105deg, ${palette.from}, ${palette.to})`,
+                  color: "#000",
+                  background,
                 }}
               >
                 <div className="flex flex-col items-center justify-center border-r border-black/15 px-2 py-3 text-center">

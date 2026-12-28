@@ -3,6 +3,7 @@ import "server-only";
 import { existsSync } from "node:fs";
 import type { MogiFormat } from "@/generated/prisma/enums";
 import { generateLocalTableImage } from "@/lib/local-table-image";
+import type { ScoreSeparator } from "@/lib/table-style";
 
 type TableTeam = {
   tag?: string;
@@ -13,13 +14,17 @@ function safeLine(value: string): string {
   return value.replace(/[\r\n]+/g, " ").trim();
 }
 
-export function buildHlorenziText(format: MogiFormat, teams: TableTeam[]): string {
+export function buildHlorenziText(
+  format: MogiFormat,
+  teams: TableTeam[],
+  separator: ScoreSeparator = "|"
+): string {
   if (format === "FFA") {
     return [
       "-",
       ...teams.flatMap((team) =>
         team.players.map(
-          (player) => `${safeLine(player.name)} ${player.raceScores.join("|")}`
+          (player) => `${safeLine(player.name)} ${player.raceScores.join(separator)}`
         )
       ),
     ].join("\n");
@@ -30,7 +35,7 @@ export function buildHlorenziText(format: MogiFormat, teams: TableTeam[]): strin
       [
         safeLine(team.tag || `Team ${index + 1}`),
         ...team.players.map(
-          (player) => `${safeLine(player.name)} ${player.raceScores.join("|")}`
+          (player) => `${safeLine(player.name)} ${player.raceScores.join(separator)}`
         ),
       ].join("\n")
     )

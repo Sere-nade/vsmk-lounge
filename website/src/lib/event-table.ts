@@ -9,13 +9,14 @@ import {
 } from "@/lib/lineup";
 import type { MogiFormat } from "@/generated/prisma/enums";
 import type { RankTier } from "@/lib/ranks";
+import { FFA_TABLE_COLOR, TEAM_TABLE_COLORS, type ScoreSeparator } from "@/lib/table-style";
 
 export const GP_COUNT = 3;
 
 export type PointSystem = "MK8DX" | "MKWII";
 
 /** Points handed out to 12 players over the 4 races of a GP, and the lowest possible score. */
-const POINT_SYSTEMS: Record<PointSystem, { gpTotal: number; min: number; separator: string }> = {
+const POINT_SYSTEMS: Record<PointSystem, { gpTotal: number; min: number; separator: ScoreSeparator }> = {
   MK8DX: { gpTotal: 328, min: 4, separator: "+" },
   MKWII: { gpTotal: 292, min: 1, separator: "|" },
 };
@@ -144,7 +145,6 @@ export function randomTable(
 }
 
 const CPU_FLAGS = ["FR", "DE", "IT", "ES", "SE", "NO", "US", "CA", "GB", "MX", "NL", "DK", "FI", "IE", "JP"];
-const TEAM_COLORS = ["#1D6ADF", "#4A82CF"];
 
 function pick<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)];
@@ -190,13 +190,13 @@ export function hlorenziTable(
   };
   const title = `#title Tier ${lineup.tier} ${modeLabel}`;
   if (lineup.format === "FFA") {
-    return [title, "FFA - Free for All #4981CE", ...lineup.teams[0].map(line)].join("\n");
+    return [title, `FFA - Free for All ${FFA_TABLE_COLOR}`, ...lineup.teams[0].map(line)].join("\n");
   }
   const teams = gps.length > 0 ? rankTeams(lineup, gps) : lineup.teams.map((players) => ({ rank: 1, players }));
   const tags = randomTags(teams.length);
   const blocks = teams.map((team, i) =>
     [
-      system === "MK8DX" ? `${team.rank} ${TEAM_COLORS[i % 2]}` : tags[i],
+      system === "MK8DX" ? `${team.rank} ${TEAM_TABLE_COLORS[i % 2]}` : tags[i],
       ...team.players.map(line),
     ].join("\n")
   );
@@ -204,12 +204,21 @@ export function hlorenziTable(
 }
 
 /** Same results in the format of this site's own "add mogi" form (see mogi-paste-parser). */
-export function loungeTable(lineup: Lineup, gps: Record<string, number>[]): string {
+export function loungeTable(
+  lineup: Lineup,
+  gps: Record<string, number>[],
+  system: PointSystem
+): string {
+  const { separator } = POINT_SYSTEMS[system];
   const teams = rankTeams(lineup, gps);
-  const tags = teams.length <= 6 ? randomTags(teams.length) : teams.map((_, i) => String(i + 1));
+  // MK8DX teams are named after their place, MKWii teams have a letter
+  const tags =
+    system === "MKWII" && teams.length <= 6
+      ? randomTags(teams.length)
+      : teams.map((team) => String(team.rank));
   return teams
     .map((team, i) =>
-      [tags[i], ...team.players.map((p) => `${p.name} ${gps.map((gp) => gp[p.name]).join("|")}`)].join("\n")
+      [tags[i], ...team.players.map((p) => `${p.name} ${gps.map((gp) => gp[p.name]).join(separator)}`)].join("\n")
     )
     .join("\n\n");
 }
