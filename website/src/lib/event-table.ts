@@ -1,5 +1,13 @@
 import { randomInt, randomOrder, rankNumber, SCORES_RANK_WEIGHT } from "@/lib/cpu-order";
-import { LineupError, LOBBY_SIZE, type Lineup, type LineupEntry } from "@/lib/lineup";
+import {
+  drawLineup,
+  LineupError,
+  LOBBY_SIZE,
+  type Lineup,
+  type LineupEntry,
+  type LineupPlayer,
+} from "@/lib/lineup";
+import type { MogiFormat } from "@/generated/prisma/enums";
 import type { RankTier } from "@/lib/ranks";
 
 export const GP_COUNT = 3;
@@ -87,12 +95,12 @@ function rollScores(rankBonuses: number[], system: PointSystem): number[] | null
   return null;
 }
 
-/** Invents believable points for one GP, as "name|points" lines. */
-export function randomGpText(
+/** Invents believable points for one GP: higher ranks tend to score more, with some luck. */
+export function randomGpPoints(
   entries: LineupEntry[],
   ranks: RankTier[],
   system: PointSystem
-): string {
+): Record<string, number> {
   const players = entries.map(({ name, mmr }) => {
     if (mmr === null) {
       throw new LineupError(`${name} isn't on the leaderboard, so their scores can't be invented.`);
@@ -112,7 +120,27 @@ export function randomGpText(
   if (!scores) throw new LineupError("Couldn't make up scores, please try again.");
 
   const order = randomOrder(players, ranks, SCORES_RANK_WEIGHT);
-  return order.map((name, i) => `${name}|${scores[scores.length - 1 - i]}`).join("\n");
+  return Object.fromEntries(order.map((name, i) => [name, scores[scores.length - 1 - i]]));
+}
+
+export type RandomTable = {
+  lineup: Lineup;
+  gps: Record<string, number>[];
+  system: PointSystem;
+};
+
+/** A whole event played by 12 CPUs of a tier, results included. */
+export function randomTable(
+  tier: string,
+  format: MogiFormat,
+  players: LineupPlayer[],
+  ranks: RankTier[],
+  system: PointSystem
+): RandomTable {
+  const lineup = drawLineup(tier, format, [], players, ranks);
+  const entries = lineup.teams.flat();
+  const gps = Array.from({ length: GP_COUNT }, () => randomGpPoints(entries, ranks, system));
+  return { lineup, gps, system };
 }
 
 const CPU_FLAGS = ["FR", "DE", "IT", "ES", "SE", "NO", "US", "CA", "GB", "MX", "NL", "DK", "FI", "IE", "JP"];

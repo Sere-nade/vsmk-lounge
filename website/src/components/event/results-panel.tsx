@@ -1,36 +1,30 @@
 "use client";
 
-import { useState } from "react";
 import type { EventState } from "@/components/event/event-state";
+import { Standings } from "@/components/event/standings";
 import { buttonClass, CopyButton, Panel } from "@/components/event/ui";
 import {
   hlorenziTable,
   isComplete,
   loungeTable,
-  randomGpText,
   rankTeams,
   type GpPoints,
   type PointSystem,
 } from "@/lib/event-table";
-import { LineupError, type Lineup } from "@/lib/lineup";
+import type { Lineup } from "@/lib/lineup";
 import { MOGI_FORMAT_LABELS } from "@/lib/mogi-format";
-import type { RankTier } from "@/lib/ranks";
 
 export function ResultsPanel({
   event,
   update,
   lineup,
   gps,
-  rankTiers,
 }: {
   event: EventState;
   update: (changes: Partial<EventState>) => void;
   lineup: Lineup;
   gps: GpPoints[];
-  rankTiers: RankTier[];
 }) {
-  const [message, setMessage] = useState<string | null>(null);
-  const entries = lineup.teams.flat();
   const label = MOGI_FORMAT_LABELS[lineup.format];
   const done = gps.every(isComplete);
   const points = gps.map((gp) => gp.points);
@@ -39,21 +33,11 @@ export function ResultsPanel({
     update({ gpTexts: event.gpTexts.map((old, i) => (i === gp ? text : old)) });
   }
 
-  function invent(gp: number) {
-    try {
-      setText(gp, randomGpText(entries, rankTiers, event.pointSystem));
-      setMessage(null);
-    } catch (error) {
-      if (!(error instanceof LineupError)) throw error;
-      setMessage(error.message);
-    }
-  }
-
   return (
     <Panel title="Points and table">
       <p className="text-sm text-zinc-400">
         After each GP, paste the bot&apos;s message from #points-bot (one name|points line per
-        player). Random points are only for events played without the game.
+        player).
       </p>
       <div className="grid gap-4 md:grid-cols-3">
         {gps.map((gp, i) => (
@@ -86,9 +70,6 @@ export function ResultsPanel({
                   </select>
                 </label>
               ))}
-            <button type="button" className={buttonClass} onClick={() => invent(i)}>
-              Random points
-            </button>
           </div>
         ))}
       </div>
@@ -97,26 +78,7 @@ export function ResultsPanel({
           Forget name links
         </button>
       )}
-      {message && (
-        <p role="alert" className="text-sm text-amber-400">
-          {message}
-        </p>
-      )}
-
-      {done && (
-        <ol className="text-sm">
-          {rankTeams(lineup, points).map((team) => (
-            <li
-              key={team.players[0].name}
-              className="flex gap-3 border-b border-[#454d55] py-1.5"
-            >
-              <span className="w-6 text-right text-zinc-400">{team.rank}</span>
-              <span className="min-w-0 flex-1">{team.players.map((p) => p.name).join(", ")}</span>
-              <span className="font-semibold">{team.total}</span>
-            </li>
-          ))}
-        </ol>
-      )}
+      {done && <Standings teams={rankTeams(lineup, points)} gps={points} />}
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2 text-sm">

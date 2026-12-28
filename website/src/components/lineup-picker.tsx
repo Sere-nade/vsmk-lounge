@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EMPTY_RESULTS, NEW_EVENT, useEventState } from "@/components/event/event-state";
 import { OrderPanel } from "@/components/event/order-panel";
+import { RandomTablePanel } from "@/components/event/random-table-panel";
 import { ResultsPanel } from "@/components/event/results-panel";
 import { TracksPanel } from "@/components/event/tracks-panel";
 import { buttonClass, CopyButton } from "@/components/event/ui";
@@ -228,8 +229,9 @@ export function LineupPicker({
         <OrderPanel event={event} update={update} entries={entries} gps={gps} rankTiers={rankTiers} />
       </div>
       {lineup && (
-        <ResultsPanel event={event} update={update} lineup={lineup} gps={gps} rankTiers={rankTiers} />
+        <ResultsPanel event={event} update={update} lineup={lineup} gps={gps} />
       )}
+      <RandomTablePanel players={players} rankTiers={rankTiers} />
     </div>
   );
 }
