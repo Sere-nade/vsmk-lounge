@@ -59,6 +59,12 @@ export default function RootLayout({
               Leaderboard
             </Link>
             <Link
+              href="/lineup"
+              className="lounge-nav-link"
+            >
+              Lineup
+            </Link>
+            <Link
               href="/stats"
               className="lounge-nav-link"
             >

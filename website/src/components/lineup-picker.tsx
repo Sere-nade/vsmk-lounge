@@ -1,0 +1,326 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { MogiFormat } from "@/generated/prisma/enums";
+import {
+  cpuPool,
+  drawLineup,
+  isMmrInTier,
+  LINEUP_TIERS,
+  LineupError,
+  lineupText,
+  LOBBY_SIZE,
+  MODE_ODDS,
+  parseHumans,
+  randomFormat,
+  randomTier,
+  swapCpu,
+  tableTemplate,
+  type Lineup,
+  type LineupEntry,
+  type LineupPlayer,
+} from "@/lib/lineup";
+import { MOGI_FORMAT_LABELS, MOGI_FORMATS } from "@/lib/mogi-format";
+import { getRankForMmr, type RankTier } from "@/lib/ranks";
+
+const RANDOM = "random";
+const buttonClass =
+  "rounded border border-[#6c757d] bg-[#343a40] px-3 py-1.5 text-sm text-white hover:bg-[#1b6ec2]";
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** Runs something that can throw a LineupError and returns either the value or its message. */
+function attempt<T>(action: () => T): { value: T; error: null } | { value: null; error: string } {
+  try {
+    return { value: action(), error: null };
+  } catch (error) {
+    if (error instanceof LineupError) return { value: null, error: error.message };
+    throw error;
+  }
+}
+
+export function LineupPicker({
+  players,
+  rankTiers,
+  seasonName,
+}: {
+  players: LineupPlayer[];
+  rankTiers: RankTier[];
+  seasonName: string;
+}) {
+  const router = useRouter();
+  const [tier, setTier] = useState("A");
+  const [mode, setMode] = useState<MogiFormat | typeof RANDOM>(RANDOM);
+  const [humanText, setHumanText] = useState("");
+  const [lineup, setLineup] = useState<Lineup | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"lineup" | "table" | null>(null);
+
+  // A tab left open between events would draw from old MMR, so reload the players
+  // whenever the visitor comes back to it.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [router]);
+
+  const humans = parseHumans(humanText);
+  const cpuCount = LOBBY_SIZE - humans.length;
+  const selectedTier = LINEUP_TIERS.find((t) => t.name === tier);
+  const available = selectedTier
+    ? attempt(() => cpuPool(tier, humans, players, rankTiers).length)
+    : null;
+
+  function draw() {
+    const result = attempt(() =>
+      drawLineup(
+        tier === RANDOM ? randomTier() : tier,
+        mode === RANDOM ? randomFormat() : mode,
+        humans,
+        players,
+        rankTiers
+      )
+    );
+    setMessage(result.error);
+    if (result.value) setLineup(result.value);
+  }
+
+  function swap(name: string) {
+    if (!lineup) return;
+    const result = attempt(() => swapCpu(lineup, name, players, rankTiers));
+    if (result.value) setLineup(result.value);
+    setMessage(
+      result.value ? null : (result.error ?? `No other CPU is available in tier ${lineup.tier}.`)
+    );
+  }
+
+  async function copy(kind: "lineup" | "table") {
+    if (!lineup) return;
+    const label = MOGI_FORMAT_LABELS[lineup.format];
+    try {
+      await navigator.clipboard.writeText(
+        kind === "lineup" ? lineupText(lineup, label) : tableTemplate(lineup, label)
+      );
+      setCopied(kind);
+      setTimeout(() => setCopied(null), 1500);
+    } catch {
+      setMessage("Your browser blocked copying.");
+    }
+  }
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[20rem_1fr]">
+      <form
+        className="lounge-panel space-y-4 p-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          draw();
+        }}
+      >
+        <label className="block text-sm">
+          <span className="text-zinc-300">Tier</span>
+          <select
+            value={tier}
+            onChange={(event) => setTier(event.target.value)}
+            className="lounge-input mt-1"
+          >
+            <option value={RANDOM}>Random</option>
+            {LINEUP_TIERS.map((t) => (
+              <option key={t.name} value={t.name}>
+                Tier {t.name}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-zinc-400">
+            {selectedTier
+              ? `${selectedTier.low} to ${selectedTier.high}`
+              : `Any tier except ${LINEUP_TIERS.filter((t) => !t.inRandom).map((t) => t.name).join(", ")}`}
+          </span>
+          {available && (
+            <span
+              className={`block ${
+                available.value === null || available.value < cpuCount
+                  ? "text-amber-400"
+                  : "text-zinc-400"
+              }`}
+            >
+              {available.error ?? `${plural(available.value ?? 0, "CPU")} available`}
+            </span>
+          )}
+        </label>
+
+        <label className="block text-sm">
+          <span className="text-zinc-300">Mode</span>
+          <select
+            value={mode}
+            onChange={(event) => setMode(event.target.value as MogiFormat | typeof RANDOM)}
+            className="lounge-input mt-1"
+          >
+            <option value={RANDOM}>Random</option>
+            {MOGI_FORMATS.map((format) => (
+              <option key={format} value={format}>
+                {MOGI_FORMAT_LABELS[format]} ({MODE_ODDS[format]}%)
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block text-sm">
+          <span className="text-zinc-300">Human players, one name per line</span>
+          <textarea
+            value={humanText}
+            onChange={(event) => setHumanText(event.target.value)}
+            rows={5}
+            className="lounge-input mt-1"
+          />
+          <span className={cpuCount < 0 ? "text-amber-400" : "text-zinc-400"}>
+            {cpuCount < 0
+              ? `Too many players (max ${LOBBY_SIZE})`
+              : `${plural(humans.length, "human")} + ${plural(cpuCount, "CPU")}`}
+          </span>
+        </label>
+
+        <button
+          type="submit"
+          className="w-full rounded bg-[#1b6ec2] px-4 py-3 text-lg font-semibold text-white hover:bg-[#2b80d6]"
+        >
+          Draw lineup
+        </button>
+        {message && (
+          <p role="alert" className="text-sm text-amber-400">
+            {message}
+          </p>
+        )}
+        <p className="text-xs text-zinc-500">
+          {players.length} players from {seasonName}
+        </p>
+      </form>
+
+      {lineup ? (
+        <LineupResult
+          lineup={lineup}
+          rankTiers={rankTiers}
+          copied={copied}
+          onCopy={copy}
+          onSwap={swap}
+        />
+      ) : (
+        <p className="lounge-panel p-6 text-center text-zinc-400">
+          Choose a tier and a mode, add the humans, then draw.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function LineupResult({
+  lineup,
+  rankTiers,
+  copied,
+  onCopy,
+  onSwap,
+}: {
+  lineup: Lineup;
+  rankTiers: RankTier[];
+  copied: "lineup" | "table" | null;
+  onCopy: (kind: "lineup" | "table") => void;
+  onSwap: (name: string) => void;
+}) {
+  const humans = lineup.teams.flat().filter((entry) => entry.human);
+  const unknown = humans.filter((entry) => entry.mmr === null);
+  const outside = humans.filter(
+    (entry) =>
+      entry.mmr !== null &&
+      attempt(() => isMmrInTier(entry.mmr ?? 0, lineup.tier, rankTiers)).value === false
+  );
+  const isFfa = lineup.format === "FFA";
+
+  return (
+    <section aria-label="Lineup" className="min-w-0">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-2xl font-semibold">
+          Tier {lineup.tier} {MOGI_FORMAT_LABELS[lineup.format]}
+        </h2>
+        <div className="flex gap-2">
+          <button type="button" className={buttonClass} onClick={() => onCopy("lineup")}>
+            {copied === "lineup" ? "Copied!" : "Copy lineup"}
+          </button>
+          <button type="button" className={buttonClass} onClick={() => onCopy("table")}>
+            {copied === "table" ? "Copied!" : "Copy table template"}
+          </button>
+        </div>
+      </div>
+      {outside.length > 0 && (
+        <p className="mb-2 text-sm text-amber-400">
+          Outside this tier&apos;s rank range: {outside.map((entry) => entry.name).join(", ")}
+        </p>
+      )}
+      {unknown.length > 0 && (
+        <p className="mb-2 text-sm text-amber-400">
+          Not on the leaderboard: {unknown.map((entry) => entry.name).join(", ")}
+        </p>
+      )}
+      <div className={`grid gap-3 ${isFfa ? "" : "md:grid-cols-2"}`}>
+        {lineup.teams.map((team, i) => (
+          <div key={i} className="lounge-panel min-w-0 p-3">
+            {!isFfa && <h3 className="mb-1 text-sm font-semibold text-zinc-400">Team {i + 1}</h3>}
+            <ul className="divide-y divide-[#454d55]">
+              {team.map((entry) => (
+                <PlayerRow
+                  key={entry.name}
+                  entry={entry}
+                  rankTiers={rankTiers}
+                  onSwap={onSwap}
+                />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PlayerRow({
+  entry,
+  rankTiers,
+  onSwap,
+}: {
+  entry: LineupEntry;
+  rankTiers: RankTier[];
+  onSwap: (name: string) => void;
+}) {
+  const rank = entry.mmr === null ? null : getRankForMmr(entry.mmr, rankTiers);
+  return (
+    <li className="flex items-center gap-3 py-2">
+      <div className="min-w-0 flex-1">
+        <div className={`truncate font-semibold ${entry.human ? "text-[#b0f442]" : ""}`}>
+          {entry.name}
+        </div>
+        {rank && (
+          <div className="text-sm">
+            <span style={{ color: rank.color }}>{rank.name}</span>{" "}
+            <span className="text-zinc-400">{entry.mmr}</span>
+          </div>
+        )}
+      </div>
+      {entry.human ? (
+        <span className="text-sm text-[#b0f442]">Human</span>
+      ) : (
+        <button
+          type="button"
+          className={buttonClass}
+          aria-label={`Swap ${entry.name}`}
+          onClick={() => onSwap(entry.name)}
+        >
+          Swap
+        </button>
+      )}
+    </li>
+  );
+}
