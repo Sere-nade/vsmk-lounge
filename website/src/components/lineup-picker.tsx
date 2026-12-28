@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { EMPTY_RESULTS, NEW_EVENT, useEventState } from "@/components/event/event-state";
+import { OrderPanel } from "@/components/event/order-panel";
+import { ResultsPanel } from "@/components/event/results-panel";
+import { TracksPanel } from "@/components/event/tracks-panel";
+import { buttonClass, CopyButton } from "@/components/event/ui";
 import type { MogiFormat } from "@/generated/prisma/enums";
+import { readGpPoints } from "@/lib/event-table";
 import {
   cpuPool,
   drawLineup,
@@ -16,7 +22,6 @@ import {
   randomFormat,
   randomTier,
   swapCpu,
-  tableTemplate,
   type Lineup,
   type LineupEntry,
   type LineupPlayer,
@@ -25,8 +30,6 @@ import { MOGI_FORMAT_LABELS, MOGI_FORMATS } from "@/lib/mogi-format";
 import { getRankForMmr, type RankTier } from "@/lib/ranks";
 
 const RANDOM = "random";
-const buttonClass =
-  "rounded border border-[#6c757d] bg-[#343a40] px-3 py-1.5 text-sm text-white hover:bg-[#1b6ec2]";
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -52,12 +55,14 @@ export function LineupPicker({
   seasonName: string;
 }) {
   const router = useRouter();
-  const [tier, setTier] = useState("A");
-  const [mode, setMode] = useState<MogiFormat | typeof RANDOM>(RANDOM);
-  const [humanText, setHumanText] = useState("");
-  const [lineup, setLineup] = useState<Lineup | null>(null);
+  const [event, update] = useEventState();
+  const { tier, mode, humanText, lineup, gpTexts, aliases } = event;
   const [message, setMessage] = useState<string | null>(null);
-  const [copied, setCopied] = useState<"lineup" | "table" | null>(null);
+  const entries = useMemo(() => lineup?.teams.flat() ?? [], [lineup]);
+  const gps = useMemo(
+    () => gpTexts.map((text) => readGpPoints(text, entries, aliases)),
+    [gpTexts, entries, aliases]
+  );
 
   // A tab left open between events would draw from old MMR, so reload the players
   // whenever the visitor comes back to it.
@@ -77,142 +82,153 @@ export function LineupPicker({
     : null;
 
   function draw() {
+    if (
+      gpTexts.some((text) => text.trim()) &&
+      !window.confirm("Draw a new lineup? This clears the GP points and the CPU orders.")
+    ) {
+      return;
+    }
     const result = attempt(() =>
       drawLineup(
         tier === RANDOM ? randomTier() : tier,
-        mode === RANDOM ? randomFormat() : mode,
+        mode === RANDOM ? randomFormat() : (mode as MogiFormat),
         humans,
         players,
         rankTiers
       )
     );
     setMessage(result.error);
-    if (result.value) setLineup(result.value);
+    if (result.value) update({ lineup: result.value, ...EMPTY_RESULTS });
   }
 
   function swap(name: string) {
     if (!lineup) return;
     const result = attempt(() => swapCpu(lineup, name, players, rankTiers));
-    if (result.value) setLineup(result.value);
+    // The orders were rolled for the old CPU's rank, so they need a new roll
+    if (result.value) update({ lineup: result.value, orders: EMPTY_RESULTS.orders });
     setMessage(
       result.value ? null : (result.error ?? `No other CPU is available in tier ${lineup.tier}.`)
     );
   }
 
-  async function copy(kind: "lineup" | "table") {
-    if (!lineup) return;
-    const label = MOGI_FORMAT_LABELS[lineup.format];
-    try {
-      await navigator.clipboard.writeText(
-        kind === "lineup" ? lineupText(lineup, label) : tableTemplate(lineup, label)
-      );
-      setCopied(kind);
-      setTimeout(() => setCopied(null), 1500);
-    } catch {
-      setMessage("Your browser blocked copying.");
+  function startOver() {
+    if (!window.confirm("Start a new event? This clears the lineup, tracks, orders and points.")) {
+      return;
     }
+    update({ ...NEW_EVENT, tier, mode, humanText });
+    setMessage(null);
   }
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[20rem_1fr]">
-      <form
-        className="lounge-panel space-y-4 p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          draw();
-        }}
-      >
-        <label className="block text-sm">
-          <span className="text-zinc-300">Tier</span>
-          <select
-            value={tier}
-            onChange={(event) => setTier(event.target.value)}
-            className="lounge-input mt-1"
-          >
-            <option value={RANDOM}>Random</option>
-            {LINEUP_TIERS.map((t) => (
-              <option key={t.name} value={t.name}>
-                Tier {t.name}
-              </option>
-            ))}
-          </select>
-          <span className="mt-1 block text-zinc-400">
-            {selectedTier
-              ? `${selectedTier.low} to ${selectedTier.high}`
-              : `Any tier except ${LINEUP_TIERS.filter((t) => !t.inRandom).map((t) => t.name).join(", ")}`}
-          </span>
-          {available && (
-            <span
-              className={`block ${
-                available.value === null || available.value < cpuCount
-                  ? "text-amber-400"
-                  : "text-zinc-400"
-              }`}
-            >
-              {available.error ?? `${plural(available.value ?? 0, "CPU")} available`}
-            </span>
-          )}
-        </label>
-
-        <label className="block text-sm">
-          <span className="text-zinc-300">Mode</span>
-          <select
-            value={mode}
-            onChange={(event) => setMode(event.target.value as MogiFormat | typeof RANDOM)}
-            className="lounge-input mt-1"
-          >
-            <option value={RANDOM}>Random</option>
-            {MOGI_FORMATS.map((format) => (
-              <option key={format} value={format}>
-                {MOGI_FORMAT_LABELS[format]} ({MODE_ODDS[format]}%)
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block text-sm">
-          <span className="text-zinc-300">Human players, one name per line</span>
-          <textarea
-            value={humanText}
-            onChange={(event) => setHumanText(event.target.value)}
-            rows={5}
-            className="lounge-input mt-1"
-          />
-          <span className={cpuCount < 0 ? "text-amber-400" : "text-zinc-400"}>
-            {cpuCount < 0
-              ? `Too many players (max ${LOBBY_SIZE})`
-              : `${plural(humans.length, "human")} + ${plural(cpuCount, "CPU")}`}
-          </span>
-        </label>
-
-        <button
-          type="submit"
-          className="w-full rounded bg-[#1b6ec2] px-4 py-3 text-lg font-semibold text-white hover:bg-[#2b80d6]"
+    <div className="space-y-4">
+      <div className="grid items-start gap-4 lg:grid-cols-[20rem_1fr]">
+        <form
+          className="lounge-panel space-y-4 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            draw();
+          }}
         >
-          Draw lineup
-        </button>
-        {message && (
-          <p role="alert" className="text-sm text-amber-400">
-            {message}
+          <label className="block text-sm">
+            <span className="text-zinc-300">Tier</span>
+            <select
+              value={tier}
+              onChange={(e) => update({ tier: e.target.value })}
+              className="lounge-input mt-1"
+            >
+              <option value={RANDOM}>Random</option>
+              {LINEUP_TIERS.map((t) => (
+                <option key={t.name} value={t.name}>
+                  Tier {t.name}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-zinc-400">
+              {selectedTier
+                ? `${selectedTier.low} to ${selectedTier.high}`
+                : `Any tier except ${LINEUP_TIERS.filter((t) => !t.inRandom).map((t) => t.name).join(", ")}`}
+            </span>
+            {available && (
+              <span
+                className={`block ${
+                  available.value === null || available.value < cpuCount
+                    ? "text-amber-400"
+                    : "text-zinc-400"
+                }`}
+              >
+                {available.error ?? `${plural(available.value ?? 0, "CPU")} available`}
+              </span>
+            )}
+          </label>
+
+          <label className="block text-sm">
+            <span className="text-zinc-300">Mode</span>
+            <select
+              value={mode}
+              onChange={(e) => update({ mode: e.target.value })}
+              className="lounge-input mt-1"
+            >
+              <option value={RANDOM}>Random</option>
+              {MOGI_FORMATS.map((format) => (
+                <option key={format} value={format}>
+                  {MOGI_FORMAT_LABELS[format]} ({MODE_ODDS[format]}%)
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block text-sm">
+            <span className="text-zinc-300">Human players, one name per line</span>
+            <textarea
+              value={humanText}
+              onChange={(e) => update({ humanText: e.target.value })}
+              rows={5}
+              className="lounge-input mt-1"
+            />
+            <span className={cpuCount < 0 ? "text-amber-400" : "text-zinc-400"}>
+              {cpuCount < 0
+                ? `Too many players (max ${LOBBY_SIZE})`
+                : `${plural(humans.length, "human")} + ${plural(cpuCount, "CPU")}`}
+            </span>
+          </label>
+
+          <button
+            type="submit"
+            className="w-full rounded bg-[#1b6ec2] px-4 py-3 text-lg font-semibold text-white hover:bg-[#2b80d6]"
+          >
+            Draw lineup
+          </button>
+          <button type="button" className={`w-full ${buttonClass}`} onClick={startOver}>
+            New event
+          </button>
+          {message && (
+            <p role="alert" className="text-sm text-amber-400">
+              {message}
+            </p>
+          )}
+          <p className="text-xs text-zinc-500">
+            {players.length} players from {seasonName}
+          </p>
+        </form>
+
+        {lineup ? (
+          <LineupResult
+            lineup={lineup}
+            rankTiers={rankTiers}
+            onSwap={swap}
+          />
+        ) : (
+          <p className="lounge-panel p-6 text-center text-zinc-400">
+            Choose a tier and a mode, add the humans, then draw.
           </p>
         )}
-        <p className="text-xs text-zinc-500">
-          {players.length} players from {seasonName}
-        </p>
-      </form>
-
-      {lineup ? (
-        <LineupResult
-          lineup={lineup}
-          rankTiers={rankTiers}
-          copied={copied}
-          onCopy={copy}
-          onSwap={swap}
-        />
-      ) : (
-        <p className="lounge-panel p-6 text-center text-zinc-400">
-          Choose a tier and a mode, add the humans, then draw.
-        </p>
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <TracksPanel event={event} update={update} />
+        <OrderPanel event={event} update={update} entries={entries} gps={gps} rankTiers={rankTiers} />
+      </div>
+      {lineup && (
+        <ResultsPanel event={event} update={update} lineup={lineup} gps={gps} rankTiers={rankTiers} />
       )}
     </div>
   );
@@ -221,14 +237,10 @@ export function LineupPicker({
 function LineupResult({
   lineup,
   rankTiers,
-  copied,
-  onCopy,
   onSwap,
 }: {
   lineup: Lineup;
   rankTiers: RankTier[];
-  copied: "lineup" | "table" | null;
-  onCopy: (kind: "lineup" | "table") => void;
   onSwap: (name: string) => void;
 }) {
   const humans = lineup.teams.flat().filter((entry) => entry.human);
@@ -246,14 +258,10 @@ function LineupResult({
         <h2 className="text-2xl font-semibold">
           Tier {lineup.tier} {MOGI_FORMAT_LABELS[lineup.format]}
         </h2>
-        <div className="flex gap-2">
-          <button type="button" className={buttonClass} onClick={() => onCopy("lineup")}>
-            {copied === "lineup" ? "Copied!" : "Copy lineup"}
-          </button>
-          <button type="button" className={buttonClass} onClick={() => onCopy("table")}>
-            {copied === "table" ? "Copied!" : "Copy table template"}
-          </button>
-        </div>
+        <CopyButton
+          label="Copy lineup"
+          text={() => lineupText(lineup, MOGI_FORMAT_LABELS[lineup.format])}
+        />
       </div>
       {outside.length > 0 && (
         <p className="mb-2 text-sm text-amber-400">
