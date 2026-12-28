@@ -128,7 +128,6 @@ export function drawLineup(
   players: LineupPlayer[],
   ranks: RankTier[]
 ): Lineup {
-  if (humans.length === 0) throw new LineupError("Add at least one human player.");
   if (humans.length > LOBBY_SIZE) {
     throw new LineupError(`A lobby has ${LOBBY_SIZE} players at most.`);
   }
@@ -196,23 +195,4 @@ export function lineupText(lineup: Lineup, modeLabel: string): string {
     return lineup.format === "FFA" ? names.join("\n") : `Team ${i + 1}: ${names.join(", ")}`;
   });
   return [`Tier ${lineup.tier} ${modeLabel}`, ...lines].join("\n");
-}
-
-const CPU_FLAGS = ["FR", "DE", "IT", "ES", "SE", "NO", "US", "CA", "GB", "MX", "NL", "DK", "FI", "IE", "JP"];
-
-/** Empty table for gb.hlorenzi.com/table, in its MK8DX format. */
-export function tableTemplate(lineup: Lineup, modeLabel: string): string {
-  const line = (entry: LineupEntry) => {
-    // CPUs without a country get a random flag, like in the old All-in-one app
-    const flag = entry.countryCode ?? (entry.human ? null : pick(CPU_FLAGS));
-    return `${entry.name} ${flag ? `[${flag}] ` : ""}0`;
-  };
-  const title = `#title Tier ${lineup.tier} ${modeLabel}`;
-  if (lineup.format === "FFA") {
-    return [title, "FFA - Free for All #4981CE", ...lineup.teams[0].map(line)].join("\n");
-  }
-  const blocks = lineup.teams.map((team, i) =>
-    [`1 ${i % 2 === 0 ? "#1D6ADF" : "#4A82CF"}`, ...team.map(line)].join("\n")
-  );
-  return `${title}\n${blocks.join("\n\n")}`;
 }

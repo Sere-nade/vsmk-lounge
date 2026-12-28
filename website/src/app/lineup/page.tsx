@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { LineupPicker } from "@/components/lineup-picker";
+import { LineupPickerLoader } from "@/components/lineup-picker-loader";
 import { NEVER_CPU, type LineupPlayer } from "@/lib/lineup";
 import { computeSeasonDataForAllPlayers } from "@/lib/player-stats";
 import { prisma } from "@/lib/prisma";
@@ -43,7 +43,7 @@ export default async function LineupPage() {
   return (
     <div>
       <h1 className="lounge-heading mb-4">Lineup</h1>
-      <LineupPicker players={players} rankTiers={rankTiers} seasonName={season.name} />
+      <LineupPickerLoader players={players} rankTiers={rankTiers} seasonName={season.name} />
     </div>
   );
 }

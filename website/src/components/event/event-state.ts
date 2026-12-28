@@ -1,0 +1,65 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { TrackList } from "@/lib/event-tracks";
+import type { PointSystem } from "@/lib/event-table";
+import { GP_COUNT } from "@/lib/event-table";
+import type { Lineup } from "@/lib/lineup";
+
+export type EventState = {
+  tier: string;
+  mode: string;
+  humanText: string;
+  lineup: Lineup | null;
+  trackList: TrackList;
+  tracks: string[];
+  /** CPU order of each GP, best first */
+  orders: (string[] | null)[];
+  gpTexts: string[];
+  /** Skin name (lowercase) to lineup name */
+  aliases: Record<string, string>;
+  pointSystem: PointSystem;
+};
+
+export const EMPTY_RESULTS = {
+  orders: Array.from({ length: GP_COUNT }, () => null),
+  gpTexts: Array.from({ length: GP_COUNT }, () => ""),
+  aliases: {},
+};
+
+export const NEW_EVENT: EventState = {
+  tier: "A",
+  mode: "random",
+  humanText: "",
+  lineup: null,
+  trackList: "RT",
+  tracks: [],
+  pointSystem: "MK8DX",
+  ...EMPTY_RESULTS,
+};
+
+// Change the number whenever EventState changes shape, so old saves are ignored.
+const STORAGE_KEY = "vsmk-event-1";
+
+function load(): EventState {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    return saved ? { ...NEW_EVENT, ...saved } : NEW_EVENT;
+  } catch {
+    return NEW_EVENT;
+  }
+}
+
+/** The event in progress, kept in this browser so a reload doesn't lose it. */
+export function useEventState() {
+  const [event, setEvent] = useState<EventState>(load);
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(event));
+    } catch {
+      // Private browsing or full storage: the page still works, it just won't be remembered.
+    }
+  }, [event]);
+  const update = (changes: Partial<EventState>) => setEvent((old) => ({ ...old, ...changes }));
+  return [event, update] as const;
+}
