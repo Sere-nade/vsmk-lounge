@@ -131,7 +131,7 @@ export function RandomTablePanel({
             />
             <CopyButton
               label="Copy for the Lounge admin form"
-              text={() => loungeTable(table.lineup, table.gps)}
+              text={() => loungeTable(table.lineup, table.gps, table.system)}
             />
           </div>
         </>
