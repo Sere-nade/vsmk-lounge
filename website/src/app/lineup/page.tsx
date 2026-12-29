@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { LineupPickerLoader } from "@/components/lineup-picker-loader";
 import { NEVER_CPU, type LineupPlayer } from "@/lib/lineup";
+import { skinNumber, skinOf } from "@/lib/mkpc-skins";
 import { computeSeasonDataForAllPlayers } from "@/lib/player-stats";
 import { prisma } from "@/lib/prisma";
 import { selectSeasonForCategory } from "@/lib/season-categories";
@@ -29,7 +30,7 @@ export default async function LineupPage() {
   ]);
   const rows = await prisma.player.findMany({
     where: { id: { in: [...seasonData.keys()] }, isActive: true },
-    select: { id: true, name: true, countryCode: true, discordId: true },
+    select: { id: true, name: true, countryCode: true, discordId: true, mkpcSkin: true },
   });
   const neverCpu = new Set(NEVER_CPU.map((name) => name.toLowerCase()));
   // Only whether a player is human goes to the browser, never the Discord ID itself.
@@ -38,6 +39,7 @@ export default async function LineupPage() {
     mmr: seasonData.get(player.id)?.mmr ?? season.startingMmr,
     countryCode: player.countryCode,
     neverCpu: Boolean(player.discordId) || neverCpu.has(player.name.toLowerCase()),
+    skinId: skinNumber(skinOf(player)?.key),
   }));
 
   return (

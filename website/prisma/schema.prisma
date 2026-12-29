@@ -53,6 +53,8 @@ model Player {
   name             String                  @unique
   discordId        String?                 @unique
   countryCode      String?
+  /// Character used for this player in Mario Kart PC
+  mkpcSkin         String?
   mmr              Int                     @default(1000)
   peakMmr          Int                     @default(1000)
   isActive         Boolean                 @default(true)

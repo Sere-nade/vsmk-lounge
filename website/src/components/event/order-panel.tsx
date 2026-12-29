@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import type { EventState } from "@/components/event/event-state";
+import { MkpcPanel } from "@/components/event/mkpc-panel";
 import { activeButtonClass, buttonClass, CopyButton, Panel } from "@/components/event/ui";
 import { bottomPlaces, rollCpuOrder } from "@/lib/cpu-order";
 import { GP_COUNT, isComplete, type GpPoints } from "@/lib/event-table";
-import type { LineupEntry } from "@/lib/lineup";
+import type { LineupEntry, LineupPlayer } from "@/lib/lineup";
 import { getRankForMmr, type RankTier } from "@/lib/ranks";
 
 export function OrderPanel({
@@ -13,12 +14,14 @@ export function OrderPanel({
   update,
   entries,
   gps,
+  players,
   rankTiers,
 }: {
   event: EventState;
   update: (changes: Partial<EventState>) => void;
   entries: LineupEntry[];
   gps: GpPoints[];
+  players: LineupPlayer[];
   rankTiers: RankTier[];
 }) {
   const [gp, setGp] = useState(0);
@@ -100,6 +103,14 @@ export function OrderPanel({
               );
             })}
           </ol>
+          <MkpcPanel
+            label={`Tier ${event.lineup?.tier ?? ""} GP ${gp + 1}`}
+            humans={entries.length - cpus.length}
+            picks={picks.map((name) => ({
+              name,
+              skinId: players.find((player) => player.name === name)?.skinId ?? null,
+            }))}
+          />
         </>
       ) : (
         <p className="text-sm text-zinc-400">

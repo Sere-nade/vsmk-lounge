@@ -1,0 +1,21 @@
+import { MKPC_URL } from "@/lib/mkpc-skins";
+
+export type MkpcPick = { name: string; skinId: number | null };
+
+/** Picks for the helper that runs in MKPC (public/mkpc-helper.js), as text safe in an address. */
+export function encodePicks(label: string, humans: number, picks: MkpcPick[]): string {
+  const data = { label, humans, picks: picks.map((pick) => [pick.name, pick.skinId]) };
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  const base64 = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+  return `#vsmk=${base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+
+export function mkpcGameUrl(code: string): string {
+  return `${MKPC_URL}/mariokart.php${code}`;
+}
+
+/** Address of the bookmark that loads the helper from this site into the game's page. */
+export function helperBookmark(siteOrigin: string): string {
+  const src = JSON.stringify(`${siteOrigin}/mkpc-helper.js`);
+  return `javascript:(()=>{const s=document.createElement("script");s.src=${src};document.body.append(s)})()`;
+}
