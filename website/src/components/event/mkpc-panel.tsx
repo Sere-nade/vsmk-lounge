@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { buttonClass, CopyButton } from "@/components/event/ui";
+import type { MkpcSettings } from "@/lib/lineup";
 import { encodePicks, helperBookmark, mkpcGameUrl, type MkpcPick } from "@/lib/mkpc-picks";
 
 /** Sends the CPUs of a GP to the helper that picks them in Mario Kart PC. */
@@ -9,13 +10,15 @@ export function MkpcPanel({
   label,
   humans,
   picks,
+  settings,
 }: {
   label: string;
   humans: number;
   picks: MkpcPick[];
+  settings: MkpcSettings | undefined;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
-  const code = encodePicks(label, humans, picks);
+  const code = encodePicks(label, humans, picks, settings);
   const missing = picks.filter((pick) => pick.skinId === null).map((pick) => pick.name);
 
   // React refuses javascript: links, so the address is set on the element itself
@@ -44,6 +47,12 @@ export function MkpcPanel({
           How it works
         </button>
       </div>
+      {settings && (
+        <p className="text-zinc-300">
+          {settings.difficulty} CPUs. Your stats: {settings.stats.join(" ")}.
+          {humans > 1 && " Online, set both yourself."}
+        </p>
+      )}
       {missing.length > 0 && (
         <p className="text-amber-400">
           No skin saved for {missing.join(", ")}. MKPC will show{" "}
@@ -67,8 +76,11 @@ export function MkpcPanel({
           </p>
           <ol className="list-decimal space-y-1 pl-5">
             <li>Click &quot;Open in MKPC&quot; and go to VS, then 1 player.</li>
-            <li>Set the difficulty and class, then click the bookmark.</li>
-            <li>Click &quot;Pick the CPUs&quot; and choose your own character. The CPUs follow.</li>
+            <li>Set the class, then click the bookmark.</li>
+            <li>
+              Click &quot;Pick the CPUs&quot; and choose any character for yourself. The CPUs
+              follow, and the difficulty and your stats are set for the tier.
+            </li>
             <li>For the next GP, roll its order and click &quot;Open in MKPC&quot; again.</li>
           </ol>
           <p>

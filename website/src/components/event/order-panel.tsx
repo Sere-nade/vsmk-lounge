@@ -6,7 +6,7 @@ import { MkpcPanel } from "@/components/event/mkpc-panel";
 import { activeButtonClass, buttonClass, CopyButton, Panel } from "@/components/event/ui";
 import { bottomPlaces, rollCpuOrder } from "@/lib/cpu-order";
 import { GP_COUNT, isComplete, type GpPoints } from "@/lib/event-table";
-import type { LineupEntry, LineupPlayer } from "@/lib/lineup";
+import { LINEUP_TIERS, type LineupEntry, type LineupPlayer } from "@/lib/lineup";
 import { getRankForMmr, type RankTier } from "@/lib/ranks";
 
 export function OrderPanel({
@@ -110,6 +110,7 @@ export function OrderPanel({
               name,
               skinId: players.find((player) => player.name === name)?.skinId ?? null,
             }))}
+            settings={LINEUP_TIERS.find((tier) => tier.name === event.lineup?.tier)}
           />
         </>
       ) : (

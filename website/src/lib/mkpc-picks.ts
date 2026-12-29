@@ -1,10 +1,22 @@
+import { MKPC_DIFFICULTIES, type MkpcSettings } from "@/lib/lineup";
 import { MKPC_URL } from "@/lib/mkpc-skins";
 
 export type MkpcPick = { name: string; skinId: number | null };
 
 /** Picks for the helper that runs in MKPC (public/mkpc-helper.js), as text safe in an address. */
-export function encodePicks(label: string, humans: number, picks: MkpcPick[]): string {
-  const data = { label, humans, picks: picks.map((pick) => [pick.name, pick.skinId]) };
+export function encodePicks(
+  label: string,
+  humans: number,
+  picks: MkpcPick[],
+  settings: MkpcSettings | undefined
+): string {
+  const data = {
+    label,
+    humans,
+    picks: picks.map((pick) => [pick.name, pick.skinId]),
+    difficulty: settings && MKPC_DIFFICULTIES.indexOf(settings.difficulty),
+    stats: settings?.stats,
+  };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   const base64 = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
   return `#vsmk=${base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
