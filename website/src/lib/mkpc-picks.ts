@@ -5,17 +5,23 @@ import { MKPC_URL } from "@/lib/mkpc-skins";
 export type MkpcPick = { name: string; skinId: number | null };
 export type MkpcTracks = { list: TrackList; names: (string | null)[] };
 
+/** Which GP of which event is played, so its points come back to the right place. */
+export type MkpcGp = { event: string; gp: number; humans: string[] };
+
 /** Picks for the helper that runs in MKPC (public/mkpc-helper.js), as text safe in an address. */
 export function encodePicks(
   label: string,
-  humans: number,
+  { event, gp, humans }: MkpcGp,
   picks: MkpcPick[],
   settings: MkpcSettings | undefined,
   tracks: MkpcTracks
 ): string {
   const data = {
     label,
-    humans,
+    event,
+    gp,
+    humans: humans.length,
+    players: humans,
     picks: picks.map((pick) => [pick.name, pick.skinId]),
     difficulty: settings && MKPC_DIFFICULTIES.indexOf(settings.difficulty),
     stats: settings?.stats,

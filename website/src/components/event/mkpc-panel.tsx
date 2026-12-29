@@ -7,6 +7,7 @@ import {
   encodePicks,
   helperBookmark,
   mkpcGameUrl,
+  type MkpcGp,
   type MkpcPick,
   type MkpcTracks,
 } from "@/lib/mkpc-picks";
@@ -14,19 +15,19 @@ import {
 /** Sends the CPUs of a GP to the helper that picks them in Mario Kart PC. */
 export function MkpcPanel({
   label,
-  humans,
+  played,
   picks,
   settings,
   tracks,
 }: {
   label: string;
-  humans: number;
+  played: MkpcGp;
   picks: MkpcPick[];
   settings: MkpcSettings | undefined;
   tracks: MkpcTracks;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
-  const code = encodePicks(label, humans, picks, settings, tracks);
+  const code = encodePicks(label, played, picks, settings, tracks);
   const missing = picks.filter((pick) => pick.skinId === null).map((pick) => pick.name);
 
   // React refuses javascript: links, so the address is set on the element itself
@@ -68,7 +69,7 @@ export function MkpcPanel({
       {settings && (
         <p className="text-zinc-300">
           {settings.difficulty} CPUs. Your stats: {settings.stats.join(" ")}.
-          {humans > 1 && " Online, set both yourself."}
+          {played.humans.length > 1 && " Online, set both yourself."}
         </p>
       )}
       {missing.length > 0 && (
@@ -101,6 +102,10 @@ export function MkpcPanel({
               stats are set for the tier.
             </li>
             <li>Before each race, the track to pick and its cup get a green frame.</li>
+            <li>
+              After the 4th race, click &quot;Send points&quot; in the VSMK box: they arrive in
+              &quot;Points and table&quot;.
+            </li>
             <li>For the next GP, roll its order and click &quot;Open in MKPC&quot; again.</li>
           </ol>
           <p>

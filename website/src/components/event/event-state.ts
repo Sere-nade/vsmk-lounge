@@ -7,6 +7,8 @@ import { GP_COUNT } from "@/lib/event-table";
 import type { Lineup } from "@/lib/lineup";
 
 export type EventState = {
+  /** Tells the points of this event apart from those of an older one */
+  id: string;
   tier: string;
   mode: string;
   humanText: string;
@@ -28,6 +30,7 @@ export const EMPTY_RESULTS = {
 };
 
 export const NEW_EVENT: EventState = {
+  id: "",
   tier: "A",
   mode: "random",
   humanText: "",
@@ -60,6 +63,14 @@ export function useEventState() {
       // Private browsing or full storage: the page still works, it just won't be remembered.
     }
   }, [event]);
+  // The points can arrive in another tab
+  useEffect(() => {
+    const onStorage = (change: StorageEvent) => {
+      if (change.key === STORAGE_KEY) setEvent(load());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const update = (changes: Partial<EventState>) => setEvent((old) => ({ ...old, ...changes }));
   return [event, update] as const;
 }

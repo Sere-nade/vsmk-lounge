@@ -106,7 +106,11 @@ export function OrderPanel({
           </ol>
           <MkpcPanel
             label={`Tier ${event.lineup?.tier ?? ""} GP ${gp + 1}`}
-            humans={entries.length - cpus.length}
+            played={{
+              event: event.id,
+              gp,
+              humans: entries.filter((entry) => entry.human).map((entry) => entry.name),
+            }}
             picks={picks.map((name) => ({
               name,
               skinId: players.find((player) => player.name === name)?.skinId ?? null,
