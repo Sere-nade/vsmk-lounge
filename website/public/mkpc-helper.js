@@ -60,7 +60,7 @@
     const missing = next.picks.filter((pick) => !pick.id).length;
     say(
       `${next.label}: ${next.picks.length} CPUs ready.` +
-        (missing ? `\n${missing} without a saved skin: you'll pick those yourself.` : "")
+        (missing ? `\n${missing} without a skin: regular characters with their names.` : "")
     );
     return true;
   }
@@ -87,6 +87,7 @@
   // one, so follow these requests.
   let sending = 0;
   let latestSkin = null;
+  const loadedSkins = new Map();
   const gameXhr = window.xhr;
   window.xhr = (page, data, done, ...rest) => {
     if (page !== "selectPerso.php" && page !== "myPersos.php") {
@@ -96,7 +97,9 @@
     const answered = (response) => {
       if (page === "myPersos.php") {
         try {
-          latestSkin = JSON.parse(response)[0]?.sprites ?? "";
+          const skins = JSON.parse(response);
+          latestSkin = skins[0]?.sprites ?? "";
+          for (const skin of skins) loadedSkins.set(skin.sprites, skin);
         } catch {
           latestSkin = "";
         }
@@ -113,8 +116,21 @@
     return gameXhr(page, data, answered, ...rest);
   };
 
+  /** Waits until the game is done with the previous pick. */
+  async function gameReady() {
+    const start = Date.now();
+    while (sending > 0) {
+      await wait(20);
+      if (!running) throw new Error("Stopped.");
+      if (Date.now() - start > 15000) {
+        throw new Error("MKPC is not answering. Go back to the menu and try again.");
+      }
+    }
+  }
+
   /** Lets the game pick a saved skin. It isn't found if it no longer exists on MKPC. */
   async function pickSkin(id, cpu, last) {
+    await gameReady();
     const start = Date.now();
     const pause = async (ms) => {
       await wait(ms);
@@ -123,7 +139,6 @@
         throw new Error("MKPC is not answering. Go back to the menu and try again.");
       }
     };
-    while (sending > 0) await pause(20);
     latestSkin = null;
     window.selectPerso(id);
     while (true) {
@@ -137,6 +152,85 @@
       while (!found && sending > 0) await pause(20);
       return { now, found };
     }
+  }
+
+  // CPUs without a skin are regular characters shown under the CPU's name. The game has no
+  // setting for that, so their names are replaced where the game writes them.
+  let named = [];
+
+  /** Whether the game is using the picks these names belong to. */
+  function inNamedRace() {
+    // The game keeps the CPUs in reverse order
+    const cpus = [...window.aPlayers].reverse();
+    return (
+      !document.querySelector('[id^="perso-selector-"]') &&
+      cpus.length === named.length &&
+      named.every(({ id, character }, i) =>
+        id ? cpus[i].endsWith(`-${id}`) : !character || cpus[i] === character
+      )
+    );
+  }
+
+  const ENGLISH_NAMES = {
+    maskass: "shy guy",
+    skelerex: "dry bones",
+    harmonie: "rosalina",
+    roi_boo: "king boo",
+    frere_marto: "hammer bro",
+    bowser_skelet: "dry bowser",
+    flora_piranha: "petey piranha",
+  };
+
+  /** The name the game shows for a regular character, in lower case. */
+  function regularName(character) {
+    if (window.language) return (ENGLISH_NAMES[character] ?? character).replace(/_/g, " ");
+    return character === "frere_marto" ? "fr\u00e8re marto" : character.replace(/_/g, " ");
+  }
+
+  const capitalize = (text) => text.replace(/(^| )\S/g, (letter) => letter.toUpperCase());
+
+  new MutationObserver((changes) => {
+    const renamed = named.filter((pick) => pick.character);
+    if (renamed.length === 0) return;
+    const names = new Map(renamed.map((pick) => [regularName(pick.character), pick.name]));
+    const texts = [];
+    for (const { addedNodes } of changes) {
+      for (const node of addedNodes) {
+        if (node.nodeType === Node.TEXT_NODE) texts.push(node);
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) texts.push(walker.currentNode);
+      }
+    }
+    const found = texts.filter((text) => names.has(text.data.trim().toLowerCase()));
+    if (found.length === 0 || !inNamedRace()) return;
+    for (const text of found) {
+      text.data = names.get(text.data.trim().toLowerCase());
+      if (text.parentElement) text.parentElement.style.textTransform = "none";
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+
+  /** An unlocked regular character nobody has taken yet, the same one for a name if possible. */
+  function freeCharacter(name) {
+    const all = [...document.querySelectorAll('[id^="perso-selector-"]')].filter(
+      (selector) => !selector.id.startsWith("perso-selector-cp-")
+    );
+    // Two racers must not end up with the same name on screen
+    const used = new Set(
+      [...lineup.picks, ...loadedSkins.values(), ...Object.values(window.customPersos)].map(
+        ({ name }) => String(name).trim().toLowerCase()
+      )
+    );
+    const isFree = (selector) =>
+      selector.onclick &&
+      !selector.querySelector("img").src.includes("/star/") &&
+      !used.has(regularName(selector.id.replace("perso-selector-", "")));
+    const first = [...name].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 9973, 7);
+    for (let i = 0; i < all.length; i++) {
+      const selector = all[(first + i) % all.length];
+      if (isFree(selector)) return selector;
+    }
+    return null;
   }
 
   /** Waits until the player has picked a CPU. Gives the next screen, or null once it's over. */
@@ -187,6 +281,8 @@
       );
     }
 
+    named = picks;
+    for (const pick of picks) pick.character = null;
     while (now) {
       const { cpu } = now;
       const pick = picks[cpu - 1];
@@ -195,12 +291,12 @@
         say(`${cpu}/${picks.length}: ${pick.name}`);
         const result = await pickSkin(pick.id, cpu, last);
         now = result.now;
-        // The game took the previous skin again, so go back and leave this one to the player
+        // The game took the previous skin again, so go back and use a regular character
         if (!result.found) {
           pick.id = null;
           if (last && !now) {
             throw new Error(
-              `${pick.name}'s skin no longer exists on MKPC. Go back to the VS menu and click "Pick the CPUs" again: you'll pick that one yourself.`
+              `${pick.name}'s skin no longer exists on MKPC. Go back to the VS menu and click "Pick the CPUs" again to use a regular character.`
             );
           }
           if (now?.cpu !== cpu) {
@@ -211,10 +307,23 @@
           }
         }
       } else {
-        say(`${cpu}/${picks.length}: pick ${pick.name} yourself, I'll do the rest.`);
+        await gameReady();
+        const selector = freeCharacter(pick.name);
+        if (selector) {
+          say(`${cpu}/${picks.length}: ${pick.name}`);
+          pick.character = selector.id.replace("perso-selector-", "");
+          selector.click();
+        } else {
+          say(`${cpu}/${picks.length}: pick ${pick.name} yourself, I'll do the rest.`);
+        }
         now = await pickedByHand(cpu, last);
       }
       if (!now && !last) throw new Error("Stopped before the last CPU.");
+    }
+    // The game only keeps the last two skins, and calls the others "Deleted character" until it
+    // has loaded them again
+    for (const key of window.aPlayers) {
+      if (loadedSkins.has(key)) window.customPersos[key] ??= loadedSkins.get(key);
     }
   }
 
@@ -228,8 +337,14 @@
     $("stop").hidden = false;
     try {
       await pickAll();
-      say(`Done! ${lineup.picks.length} CPUs picked.`);
-      setTimeout(() => !running && (host.hidden = true), 2500);
+      const renamed = lineup.picks.filter((pick) => pick.character);
+      say(
+        [
+          `Done! ${lineup.picks.length} CPUs picked.`,
+          ...renamed.map((pick) => `${pick.name} is ${capitalize(regularName(pick.character))}`),
+        ].join("\n")
+      );
+      setTimeout(() => !running && (host.hidden = true), renamed.length > 0 ? 8000 : 2500);
     } catch (error) {
       say(error.message);
     }
