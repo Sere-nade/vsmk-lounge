@@ -4,7 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { generateHlorenziTableImage } from "@/lib/hlorenzi";
 import { calculateMogiPlayerMmrChanges } from "@/lib/mmr";
 import { getSeasonMmrFormulaSettings } from "@/lib/mmr-formula-settings";
-import { DEFAULT_RACE_COUNT, MOGI_FORMAT_SHAPE, getFormatForShape } from "@/lib/mogi-format";
+import {
+  DEFAULT_RACE_COUNT,
+  MOGI_FORMAT_LABELS,
+  MOGI_FORMAT_SHAPE,
+  getFormatForShape,
+} from "@/lib/mogi-format";
 import { clampMmr, DEFAULT_MINIMUM_MMR } from "@/lib/mmr-limits";
 import { placementMmrForScore } from "@/lib/placement-mmr";
 import { parseMogiPasteText, type ParsedPlayer, type ParsedTeam } from "@/lib/mogi-paste-parser";
@@ -12,7 +17,7 @@ import { competitionRanks } from "@/lib/ranking";
 import { getCurrentSeasonMmrStateByPlayerId } from "@/lib/recalculate-season-mmr";
 import { normalizeSeasonCategory } from "@/lib/season-categories";
 import { getSeasonRankTiers } from "@/lib/season-rank-tiers";
-import { normalizeMogiTier } from "@/lib/mogi-tier";
+import { mogiTableTitle, normalizeMogiTier } from "@/lib/mogi-tier";
 import { getSeasonPlacementRules } from "@/lib/season-placement-rules";
 import { adjustMmrChangeForSubstitution } from "@/lib/substitution-mmr";
 import type { MogiFormat } from "@/generated/prisma/enums";
@@ -220,7 +225,8 @@ export async function createTrustedMogiFromPaste(
       tableImage = await generateHlorenziTableImage(
         sourceText,
         playedAt,
-        input.raceCount ?? DEFAULT_RACE_COUNT
+        input.raceCount ?? DEFAULT_RACE_COUNT,
+        mogiTableTitle(input.tier, MOGI_FORMAT_LABELS[parsed.format])
       );
     } catch (error) {
       console.error("Discord Hlorenzi table generation failed", error);

@@ -20,8 +20,8 @@ import { adjustMmrChangeForSubstitution } from "@/lib/substitution-mmr";
 import { normalizeSeasonCategory } from "@/lib/season-categories";
 import { getSeasonRankTiers } from "@/lib/season-rank-tiers";
 import { getSeasonPlacementRules } from "@/lib/season-placement-rules";
-import { MOGI_FORMAT_SHAPE, getFormatForShape } from "@/lib/mogi-format";
-import { normalizeMogiTier } from "@/lib/mogi-tier";
+import { MOGI_FORMAT_LABELS, MOGI_FORMAT_SHAPE, getFormatForShape } from "@/lib/mogi-format";
+import { mogiTableTitle, normalizeMogiTier } from "@/lib/mogi-tier";
 import {
   createMogiInputSchema,
   updateMogiInputSchema,
@@ -372,7 +372,8 @@ export async function createMogiAction(input: CreateMogiInput): Promise<CreateMo
     tableImage = await generateHlorenziTableImage(
       tableText,
       new Date(data.playedAt),
-      data.raceCount
+      data.raceCount,
+      mogiTableTitle(data.tier, MOGI_FORMAT_LABELS[format])
     );
   } catch (error) {
     console.error("Hlorenzi table generation failed", error);
@@ -524,7 +525,12 @@ export async function updateMogiAction(input: UpdateMogiInput): Promise<UpdateMo
 
   let tableImage: Uint8Array<ArrayBuffer>;
   try {
-    tableImage = await generateHlorenziTableImage(data.sourceText, playedAt, data.raceCount);
+    tableImage = await generateHlorenziTableImage(
+      data.sourceText,
+      playedAt,
+      data.raceCount,
+      mogiTableTitle(data.tier, MOGI_FORMAT_LABELS[format])
+    );
   } catch (error) {
     console.error("Hlorenzi table generation failed while editing mogi", error);
     return {
@@ -743,7 +749,8 @@ export async function regenerateHlorenziTableAction(
     const tableImage = await generateHlorenziTableImage(
       tableTextForMogi(mogi),
       mogi.playedAt,
-      mogi.raceCount
+      mogi.raceCount,
+      mogiTableTitle(mogi.tier, MOGI_FORMAT_LABELS[mogi.format])
     );
     await prisma.mogi.update({ where: { id: mogiId }, data: { tableImage } });
   } catch (error) {
@@ -798,7 +805,8 @@ export async function regenerateHlorenziTablesBatchAction(input: {
       const tableImage = await generateHlorenziTableImage(
         tableTextForMogi(mogi),
         mogi.playedAt,
-        mogi.raceCount
+        mogi.raceCount,
+        mogiTableTitle(mogi.tier, MOGI_FORMAT_LABELS[mogi.format])
       );
       await prisma.mogi.update({ where: { id: mogi.id }, data: { tableImage } });
       generated += 1;

@@ -69,12 +69,14 @@ export function findBrowserExecutable(): string {
 export async function generateHlorenziTableImage(
   tableText: string,
   playedAt: Date,
-  raceCount?: number
+  raceCount?: number,
+  title?: string | null
 ): Promise<Uint8Array<ArrayBuffer>> {
   return generateLocalTableImage({
     browserExecutable: findBrowserExecutable(),
     playedAt,
     raceCount,
     tableText,
+    title,
   });
 }

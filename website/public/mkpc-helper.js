@@ -7,6 +7,10 @@
   }
 
   const HASH = "#vsmk=";
+  // The Lounge site this helper was loaded from
+  const SITE = document.currentScript?.src
+    ? new URL(document.currentScript.src).origin
+    : "https://vsmk.up.railway.app";
   const DIFFICULTIES = ["Easy", "Medium", "Difficult", "Extreme", "Impossible"];
   const MAX_STAT = 24;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -19,9 +23,9 @@
       div { font: 14px/1.4 system-ui, sans-serif; color: #fff; }
       #box { width: 250px; padding: 12px; background: #1f1f1f; border: 1px solid #454d55; border-radius: 6px; }
       #title { font-weight: 700; margin-bottom: 4px; }
-      #track { margin-bottom: 8px; padding: 8px; border: 1px solid #b0f442; border-radius: 4px; }
+      #track, #points { margin-bottom: 8px; padding: 8px; border: 1px solid #b0f442; border-radius: 4px; }
       #next { font-weight: 700; color: #b0f442; margin-bottom: 4px; }
-      #hint { margin-bottom: 6px; }
+      #hint, #over { margin-bottom: 6px; }
       #info { white-space: pre-line; margin-bottom: 8px; color: #d4d4d8; }
       button { font: inherit; font-weight: 600; color: #fff; background: #1b6ec2; border: 0; border-radius: 4px; padding: 6px 10px; margin: 0 4px 4px 0; cursor: pointer; }
       button.plain { background: #343a40; }
@@ -34,6 +38,10 @@
         <div id="next"></div>
         <div id="hint"></div>
         <button id="before" class="plain" title="Previous race">\u25C4</button><button id="after" class="plain" title="Next race">\u25BA</button>
+      </div>
+      <div id="points" hidden>
+        <div id="over"></div>
+        <button id="send">Send points</button>
       </div>
       <div id="info" role="status"></div>
       <button id="pick">Pick the CPUs</button><button id="stop" hidden>Stop</button><button id="paste" class="plain">Paste picks</button><button id="forget" class="plain" hidden>Change my character</button><button id="hide" class="plain">Hide</button>
@@ -59,9 +67,12 @@
         name: String(name),
         id: Number.isInteger(id) && id > 0 ? id : null,
       }));
-      const { difficulty, stats, tracks } = data;
+      const { difficulty, stats, tracks, players, gp } = data;
       return {
         label: String(data.label ?? ""),
+        event: String(data.event ?? ""),
+        gp: Number.isInteger(gp) ? gp : null,
+        players: Array.isArray(players) ? players.map(String) : [],
         humans: Number(data.humans) || 0,
         picks,
         tracks: Array.isArray(tracks)
@@ -103,6 +114,8 @@
       `${next.label}: ${next.picks.length} CPUs ready.` +
         (missing ? `\n${missing} without a skin: regular characters with their names.` : "")
     );
+    // The page may have been reloaded before the points were sent
+    if (saved && !saved.sent && saved.event === next.event) showPoints();
     return true;
   }
 
@@ -268,6 +281,107 @@
       if (text.parentElement) text.parentElement.style.textTransform = "none";
     }
   }).observe(document.body, { childList: true, subtree: true });
+
+  // The points of each GP, added up from the game's results after every race. Finished GPs are
+  // kept in this browser until the next event.
+  const GP_RACES = 4;
+  const POINTS_KEY = "vsmk-points";
+  let playing = null;
+  let resultsRead = null;
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(POINTS_KEY));
+  } catch {
+    // Private browsing: the points only last as long as this page
+  }
+
+  function savePoints() {
+    try {
+      localStorage.setItem(POINTS_KEY, JSON.stringify(saved));
+    } catch {
+      // Same as above
+    }
+  }
+
+  /** The lineup's name for a racer of an online game, where only the shown names are known. */
+  function lineupName(shown) {
+    const same = (name) => String(name ?? "").trim().toLowerCase() === shown.toLowerCase();
+    const skinName = (id) =>
+      [...loadedSkins].find(([key]) => key.endsWith(`-${id}`))?.[1].name;
+    const pick = named.find(
+      ({ name, id, character }) =>
+        same(name) || (id && same(skinName(id))) || (character && same(regularName(character)))
+    );
+    return pick?.name ?? shown;
+  }
+
+  function readResults() {
+    const first = document.getElementById("j0");
+    // The points of the race are only shown until "Continue" adds them to the totals
+    if (!playing || !first || first === resultsRead) return;
+    if (!first.nextElementSibling?.querySelector("small")) return;
+    resultsRead = first;
+    const { races, players, gp, event, label } = playing;
+    if (races.length >= GP_RACES || (!window.isOnline && !inNamedRace())) return;
+
+    const rows = [];
+    for (let cell = first; cell; cell = document.getElementById(`j${rows.length}`)) {
+      const points = Number(cell.nextElementSibling.querySelector("small")?.textContent);
+      rows.push({ shown: cell.textContent.trim(), points });
+    }
+    const humans = rows.length - named.length;
+    if (humans < 0 || rows.some((row) => !Number.isInteger(row.points))) return;
+    races.push(
+      window.isOnline
+        ? rows.map((row) => [lineupName(row.shown), row.points])
+        : // The game lists the humans, then the CPUs from last to first
+          rows.map((_, kart) => [
+            kart >= humans
+              ? named[rows.length - 1 - kart].name
+              : humans === 1 && players[0]
+                ? players[0]
+                : `Player ${kart + 1}`,
+            rows[window.aPlaces[kart] - 1].points,
+          ])
+    );
+    if (races.length < GP_RACES) return;
+
+    const totals = new Map();
+    for (const [name, points] of races.flat()) totals.set(name, (totals.get(name) ?? 0) + points);
+    if (saved?.event !== event) saved = { event, gps: {} };
+    saved.gps[gp] = [...totals].sort((a, b) => b[1] - a[1]);
+    Object.assign(saved, { latest: gp, label, sent: false });
+    savePoints();
+    showPoints();
+    $("track").hidden = true;
+    host.hidden = false;
+    say("");
+  }
+  new MutationObserver(readResults).observe(document.body, { childList: true, subtree: true });
+
+  function showPoints() {
+    $("over").textContent = saved.sent
+      ? "Points sent to the Lineup page."
+      : `${saved.label} is over. Send its points to the Lineup page.`;
+    $("send").textContent = saved.sent ? "Send again" : "Send points";
+    $("points").hidden = false;
+  }
+
+  $("send").onclick = () => {
+    const { event, latest } = saved;
+    const gps = Object.entries(saved.gps).map(([gp, points]) => ({ gp: Number(gp), points }));
+    const bytes = new TextEncoder().encode(JSON.stringify({ event, latest, gps }));
+    const base64 = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+    const code = base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    // The name of the Lineup tab: it's used again if it's still open
+    if (!window.open(`${SITE}/lineup#points=${code}`, "vsmk-lineup")) {
+      say("Your browser blocked the Lineup page. Allow pop-ups for MKPC, then click again.");
+      return;
+    }
+    saved.sent = true;
+    savePoints();
+    showPoints();
+  };
 
   // The player's stats for the tier, on whichever character they chose. The game loads the
   // characters again before every race, so this keeps running until it shows the character menu.
@@ -558,7 +672,9 @@
     }
     guide.screen = now;
 
-    const race = window.iRaceCount + guide.shift;
+    // The game's own count starts again when a race is restarted
+    const played = playing && !window.isOnline ? playing.races.length : window.iRaceCount;
+    const race = played + guide.shift;
     const track = guide.tracks[race];
     const place = track?.name && track.name !== VOTE ? trackPlace(track) : -1;
     for (const cup of cups) outline(cup, place >= 0 && Number(cup.alt) === Math.floor(place / 4));
@@ -571,7 +687,7 @@
         : "Pick it on the Lineup page, copy the picks there and paste them here.";
     if (race >= guide.tracks.length) {
       next = "This GP is over";
-      hint = "Roll the next GP's order on the Lineup page.";
+      hint = "Send the points, then roll the next GP's order on the Lineup page.";
     } else if (track.name === VOTE) {
       hint = "Pick the track you voted for.";
     } else if (track.name && place < 0) {
@@ -604,7 +720,9 @@
     }
     running = true;
     guide = null;
+    playing = null;
     $("pick").hidden = $("paste").hidden = $("forget").hidden = $("track").hidden = true;
+    $("points").hidden = true;
     $("stop").hidden = false;
     try {
       const settings = await pickAll();
@@ -617,7 +735,8 @@
           ...renamed.map((pick) => `${pick.name} is ${capitalize(regularName(pick.character))}`),
         ].join("\n")
       );
-      const { label, tracks } = lineup;
+      const { label, tracks, event, gp, players } = lineup;
+      if (gp !== null) playing = { label, event, gp, players, races: [] };
       if (tracks.length > 0) guide = { label, tracks, shift: 0, screen: null };
       setTimeout(() => !running && !guide?.screen && (host.hidden = true), renamed.length > 0 ? 8000 : 4000);
     } catch (error) {

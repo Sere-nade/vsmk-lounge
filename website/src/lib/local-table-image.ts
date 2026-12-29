@@ -25,6 +25,7 @@ type LocalTableImageInput = {
   playedAt: Date;
   raceCount?: number;
   tableText: string;
+  title?: string | null;
 };
 
 const RACE_POINTS = [0, 1, 4, 0, 11, 0, 22, 0, 39, 48, 58, 69, 82];
@@ -257,6 +258,7 @@ export async function generateLocalTableImage({
   playedAt,
   raceCount,
   tableText,
+  title,
 }: LocalTableImageInput): Promise<Uint8Array<ArrayBuffer>> {
   const startedAt = performance.now();
   const teams = parseTableText(tableText);
@@ -304,7 +306,7 @@ export async function generateLocalTableImage({
     await page.evaluate("globalThis.__name = (target) => target");
 
     const dataUrl = await page.evaluate(
-      ({ date, ffaColor, suppliedRaceCount, tableTeams, teamColors }) => {
+      ({ date, ffaColor, heading, suppliedRaceCount, tableTeams, teamColors }) => {
         type CanvasTeam = RenderTeam & {
           background: string;
           colorValue: number;
@@ -492,10 +494,10 @@ export async function generateLocalTableImage({
           ? `    •    ${suppliedRaceCount} race${suppliedRaceCount === 1 ? "" : "s"}`
           : "";
         context.fillText(
-          `${date}${raceText}`,
+          `${heading ? `${heading}    •    ` : ""}${date}${raceText}`,
           width / 2,
           headerHeight / 2 + headerFontSize * 0.1,
-          width
+          width - 160
         );
         context.fillStyle = "#777";
         context.font = `700 ${Math.round(headerHeight * 0.38)}px Roboto, Arial, sans-serif`;
@@ -758,6 +760,7 @@ export async function generateLocalTableImage({
       {
         date: dateLabel(playedAt),
         ffaColor: FFA_TABLE_COLOR,
+        heading: title ?? null,
         suppliedRaceCount: exactRaceCount,
         tableTeams: teams,
         teamColors: TEAM_TABLE_COLORS,

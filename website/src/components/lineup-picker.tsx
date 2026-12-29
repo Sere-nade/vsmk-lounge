@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EMPTY_RESULTS, NEW_EVENT, useEventState } from "@/components/event/event-state";
 import { OrderPanel } from "@/components/event/order-panel";
@@ -9,7 +9,7 @@ import { ResultsPanel } from "@/components/event/results-panel";
 import { TracksPanel } from "@/components/event/tracks-panel";
 import { buttonClass, CopyButton } from "@/components/event/ui";
 import type { MogiFormat } from "@/generated/prisma/enums";
-import { readGpPoints } from "@/lib/event-table";
+import { GP_COUNT, readGpPoints } from "@/lib/event-table";
 import {
   cpuPool,
   drawLineup,
@@ -28,6 +28,7 @@ import {
   type LineupPlayer,
 } from "@/lib/lineup";
 import { MOGI_FORMAT_LABELS, MOGI_FORMATS } from "@/lib/mogi-format";
+import { decodePoints, LINEUP_WINDOW } from "@/lib/mkpc-points";
 import { getRankForMmr, type RankTier } from "@/lib/ranks";
 
 const RANDOM = "random";
@@ -59,6 +60,8 @@ export function LineupPicker({
   const [event, update] = useEventState();
   const { tier, mode, humanText, lineup, gpTexts, aliases } = event;
   const [message, setMessage] = useState<string | null>(null);
+  const [received, setReceived] = useState<string | null>(null);
+  const receivedRef = useRef<HTMLParagraphElement>(null);
   const entries = useMemo(() => lineup?.teams.flat() ?? [], [lineup]);
   const gps = useMemo(
     () => gpTexts.map((text) => readGpPoints(text, entries, aliases)),
@@ -74,6 +77,41 @@ export function LineupPicker({
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [router]);
+
+  // "Send points" in MKPC puts the points in this page's address
+  const receivePoints = useEffectEvent(() => {
+    const sent = decodePoints(window.location.hash);
+    if (!sent) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (!lineup || sent.event !== event.id) {
+      setReceived("These points are from another event, so they weren't added.");
+      return;
+    }
+    update({
+      // An older GP may have been corrected by hand since it was sent
+      gpTexts: gpTexts.map((text, gp) =>
+        gp === sent.latest || !text.trim() ? (sent.texts.get(gp) ?? text) : text
+      ),
+    });
+    const next = sent.latest + 2;
+    setReceived(
+      `GP ${sent.latest + 1} points received. ` +
+        (next <= GP_COUNT ? `Next: roll the GP ${next} order.` : "The table is ready to copy.")
+    );
+  });
+  useEffect(() => {
+    window.name = LINEUP_WINDOW;
+    const onAddress = () => receivePoints();
+    const firstCheck = setTimeout(onAddress);
+    window.addEventListener("hashchange", onAddress);
+    return () => {
+      clearTimeout(firstCheck);
+      window.removeEventListener("hashchange", onAddress);
+    };
+  }, []);
+  useEffect(() => {
+    if (received) receivedRef.current?.scrollIntoView({ block: "start" });
+  }, [received]);
 
   const humans = parseHumans(humanText);
   const cpuCount = LOBBY_SIZE - humans.length;
@@ -99,7 +137,10 @@ export function LineupPicker({
       )
     );
     setMessage(result.error);
-    if (result.value) update({ lineup: result.value, ...EMPTY_RESULTS });
+    if (result.value) {
+      update({ id: crypto.randomUUID(), lineup: result.value, ...EMPTY_RESULTS });
+      setReceived(null);
+    }
   }
 
   function swap(name: string) {
@@ -118,6 +159,7 @@ export function LineupPicker({
     }
     update({ ...NEW_EVENT, tier, mode, humanText });
     setMessage(null);
+    setReceived(null);
   }
 
   return (
@@ -235,6 +277,11 @@ export function LineupPicker({
           rankTiers={rankTiers}
         />
       </div>
+      {received && (
+        <p ref={receivedRef} role="status" className="lounge-panel p-3 font-semibold text-[#b0f442]">
+          {received}
+        </p>
+      )}
       {lineup && (
         <ResultsPanel event={event} update={update} lineup={lineup} gps={gps} />
       )}

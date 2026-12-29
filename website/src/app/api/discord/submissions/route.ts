@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { generateHlorenziTableImage } from "@/lib/hlorenzi";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_RACE_COUNT } from "@/lib/mogi-format";
+import { DEFAULT_RACE_COUNT, MOGI_FORMAT_LABELS } from "@/lib/mogi-format";
 import { categoryLabel, normalizeSeasonCategory } from "@/lib/season-categories";
 import { parseSubmittedMogiText } from "@/lib/trusted-mogi-create";
 import { verifyDiscordBotSecret } from "@/lib/discord-bot-api";
-import { normalizeMogiTier } from "@/lib/mogi-tier";
+import { mogiTableTitle, normalizeMogiTier, tierFromTableText } from "@/lib/mogi-tier";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,9 +68,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const tier = normalizeMogiTier(optionalString(body.tier, 50) ?? tierFromTableText(sourceText));
   let tableImage: Uint8Array<ArrayBuffer>;
   try {
-    tableImage = await generateHlorenziTableImage(sourceText, new Date(), raceCount);
+    tableImage = await generateHlorenziTableImage(
+      sourceText,
+      new Date(),
+      raceCount,
+      mogiTableTitle(tier, MOGI_FORMAT_LABELS[parsed.format])
+    );
   } catch (error) {
     console.error("Discord submission preview generation failed", error);
     return NextResponse.json(
@@ -94,7 +100,7 @@ export async function POST(request: Request) {
       submittedFromChannelId: optionalString(body.submittedFromChannelId, 100),
       tableText: sourceText,
       tableImage,
-      tier: normalizeMogiTier(optionalString(body.tier, 50)),
+      tier,
       raceCount,
       roomNumber,
       notes: optionalString(body.notes, 500),

@@ -36,8 +36,8 @@ export function ResultsPanel({
   return (
     <Panel title="Points and table">
       <p className="text-sm text-zinc-400">
-        After each GP, paste the bot&apos;s message from #points-bot (one name|points line per
-        player).
+        After each GP, click &quot;Send points&quot; in MKPC&apos;s VSMK box and they arrive here.
+        You can also type them: one name|points line per player.
       </p>
       <div className="grid gap-4 md:grid-cols-3">
         {gps.map((gp, i) => (
@@ -104,7 +104,7 @@ export function ResultsPanel({
         <CopyButton
           label="Copy for the Lounge admin form"
           disabled={!done}
-          text={() => loungeTable(lineup, points, event.pointSystem)}
+          text={() => loungeTable(lineup, label, points, event.pointSystem)}
         />
       </div>
     </Panel>

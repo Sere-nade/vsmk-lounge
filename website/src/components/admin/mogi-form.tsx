@@ -6,6 +6,7 @@ import Link from "next/link";
 import { createMogiAction } from "@/actions/mogi-actions";
 import { ensurePlayersExistAction } from "@/actions/player-actions";
 import { parseMogiPasteText } from "@/lib/mogi-paste-parser";
+import { tierFromTableText } from "@/lib/mogi-tier";
 import {
   MOGI_FORMATS,
   MOGI_FORMAT_LABELS,
@@ -141,6 +142,8 @@ export function MogiForm({
     });
 
     setFormat(detectedFormat);
+    const tableTier = tierFromTableText(pasteText);
+    if (tableTier) setTier(tableTier);
     const scoreColumnCount = result.teams[0]?.players[0]?.scores.length ?? RACES_PER_MOGI;
     setRaceCount(String(inferRaceCountFromScoreColumnCount(scoreColumnCount)));
     setTeams(

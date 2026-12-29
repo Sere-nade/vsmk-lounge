@@ -206,6 +206,7 @@ export function hlorenziTable(
 /** Same results in the format of this site's own "add mogi" form (see mogi-paste-parser). */
 export function loungeTable(
   lineup: Lineup,
+  modeLabel: string,
   gps: Record<string, number>[],
   system: PointSystem
 ): string {
@@ -216,9 +217,9 @@ export function loungeTable(
     system === "MKWII" && teams.length <= 6
       ? randomTags(teams.length)
       : teams.map((team) => String(team.rank));
-  return teams
-    .map((team, i) =>
-      [tags[i], ...team.players.map((p) => `${p.name} ${gps.map((gp) => gp[p.name]).join(separator)}`)].join("\n")
-    )
-    .join("\n\n");
+  const blocks = teams.map((team, i) =>
+    [tags[i], ...team.players.map((p) => `${p.name} ${gps.map((gp) => gp[p.name]).join(separator)}`)].join("\n")
+  );
+  // The form reads the tier from the title
+  return `#title Tier ${lineup.tier} ${modeLabel}\n${blocks.join("\n\n")}`;
 }
