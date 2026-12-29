@@ -5,6 +5,7 @@ import type { EventState } from "@/components/event/event-state";
 import { MkpcPanel } from "@/components/event/mkpc-panel";
 import { activeButtonClass, buttonClass, CopyButton, Panel } from "@/components/event/ui";
 import { bottomPlaces, rollCpuOrder } from "@/lib/cpu-order";
+import { cpuSkills } from "@/lib/cpu-skill";
 import { GP_COUNT, isComplete, type GpPoints } from "@/lib/event-table";
 import { gpTracks } from "@/lib/event-tracks";
 import { LINEUP_TIERS, type LineupEntry, type LineupPlayer } from "@/lib/lineup";
@@ -27,14 +28,18 @@ export function OrderPanel({
 }) {
   const [gp, setGp] = useState(0);
   const cpus = entries.filter((entry) => !entry.human);
-  // Alone, the last CPU picked in MKPC is the fastest. Online it's the first one.
+  // Alone, the helper gives each CPU the skill of its rank. Online, MKPC decides it from the
+  // picking order: the first one is the strongest.
   const online = entries.length - cpus.length > 1;
+  const skills = online ? null : cpuSkills(cpus);
   const order = event.orders[gp];
-  const picks = order && !online ? [...order].reverse() : order;
+  const byRank = () =>
+    [...cpus].sort((a, b) => (a.mmr ?? 0) - (b.mmr ?? 0)).map((cpu) => cpu.name);
+  const picks = online ? order : cpus.length > 0 ? byRank() : null;
 
   const previous = gp > 0 ? gps[gp - 1] : null;
   const previousPoints = previous && isComplete(previous) ? previous.points : {};
-  const limited = cpus.filter((cpu) => bottomPlaces(previousPoints[cpu.name]) !== null);
+  const limited = cpus.filter((cpu) => online && bottomPlaces(previousPoints[cpu.name]) !== null);
 
   function roll() {
     const orders = [...event.orders];
@@ -43,7 +48,7 @@ export function OrderPanel({
   }
 
   return (
-    <Panel title="CPU order">
+    <Panel title={online ? "CPU order" : "CPUs"}>
       <div className="flex flex-wrap gap-2">
         {Array.from({ length: GP_COUNT }, (_, i) => (
           <button
@@ -56,13 +61,15 @@ export function OrderPanel({
             GP {i + 1}
           </button>
         ))}
-        <button type="button" className={buttonClass} disabled={cpus.length === 0} onClick={roll}>
-          {order ? "Reroll" : "Roll"} GP {gp + 1} order
-        </button>
+        {online && (
+          <button type="button" className={buttonClass} onClick={roll}>
+            {order ? "Reroll" : "Roll"} GP {gp + 1} order
+          </button>
+        )}
         <CopyButton label="Copy order" disabled={!picks} text={() => (picks ?? []).join("\n")} />
       </div>
 
-      {gp > 0 && !isComplete(gps[gp - 1]) && (
+      {online && gp > 0 && !isComplete(gps[gp - 1]) && (
         <p className="text-sm text-amber-400">
           Add the GP {gp} points below first, so CPUs that scored 45 or more start near the bottom.
         </p>
@@ -81,14 +88,16 @@ export function OrderPanel({
       {picks ? (
         <>
           <p className="text-sm text-zinc-400">
-            Pick them in MKPC in this order. The {online ? "first" : "last"} one will be the
-            strongest. Click a name to copy it.
+            {online
+              ? "Pick them in MKPC in this order. The first one will be the strongest."
+              : "Each CPU's speed comes from its MMR, compared to the other CPUs. With the bookmark, the picking order doesn't matter. There's also some luck in every race."}{" "}
+            Click a name to copy it.
           </p>
-          <ol className="grid gap-x-4 text-sm sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-6">
+          <ol className="grid grid-cols-1 gap-x-4 text-sm sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-6">
             {picks.map((name, i) => {
               const mmr = cpus.find((cpu) => cpu.name === name)?.mmr ?? 0;
               const rank = getRankForMmr(mmr, rankTiers);
-              const strongest = i === (online ? 0 : picks.length - 1);
+              const skill = skills?.get(name) ?? 1;
               return (
                 <li key={name} className="flex items-center gap-2 border-b border-[#454d55] py-1">
                   <span className="w-5 shrink-0 text-right text-zinc-500">{i + 1}</span>
@@ -98,8 +107,14 @@ export function OrderPanel({
                     className="min-w-0 truncate text-left font-semibold hover:text-[#58a6ff]"
                   />
                   <span className="ml-auto shrink-0" style={{ color: rank.color }}>
-                    {strongest ? "strongest" : rank.name}
+                    {online && i === 0 ? "strongest" : rank.name}
                   </span>
+                  {skills && (
+                    <span className="w-14 shrink-0 text-right tabular-nums text-zinc-300">
+                      {skill >= 1 ? "+" : "\u2212"}
+                      {Math.abs((skill - 1) * 100).toFixed(1)}%
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -114,6 +129,7 @@ export function OrderPanel({
             picks={picks.map((name) => ({
               name,
               skinId: players.find((player) => player.name === name)?.skinId ?? null,
+              skill: skills?.get(name) ?? null,
             }))}
             tracks={{ list: event.trackList, names: gpTracks(event.tracks, gp) }}
             settings={LINEUP_TIERS.find((tier) => tier.name === event.lineup?.tier)}

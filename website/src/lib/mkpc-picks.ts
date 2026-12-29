@@ -2,7 +2,12 @@ import { mkpcTrackNumber, type TrackList } from "@/lib/event-tracks";
 import { MKPC_DIFFICULTIES, type MkpcSettings } from "@/lib/lineup";
 import { MKPC_URL } from "@/lib/mkpc-skins";
 
-export type MkpcPick = { name: string; skinId: number | null };
+export type MkpcPick = {
+  name: string;
+  skinId: number | null;
+  /** Speed compared to the tier's normal speed, or null to let the picking order decide */
+  skill: number | null;
+};
 export type MkpcTracks = { list: TrackList; names: (string | null)[] };
 
 /** Which GP of which event is played, so its points come back to the right place. */
@@ -22,7 +27,7 @@ export function encodePicks(
     gp,
     humans: humans.length,
     players: humans,
-    picks: picks.map((pick) => [pick.name, pick.skinId]),
+    picks: picks.map((pick) => [pick.name, pick.skinId, pick.skill]),
     difficulty: settings && MKPC_DIFFICULTIES.indexOf(settings.difficulty),
     stats: settings?.stats,
     tracks: tracks.names.map((name) => name && [name, mkpcTrackNumber(tracks.list, name)]),

@@ -15,7 +15,7 @@ export type EventState = {
   lineup: Lineup | null;
   trackList: TrackList;
   tracks: string[];
-  /** CPU order of each GP, best first */
+  /** CPU order of each GP, best first. Only used online. */
   orders: (string[] | null)[];
   gpTexts: string[];
   /** Skin name (lowercase) to lineup name */
