@@ -426,7 +426,7 @@
 
   // MKPC makes a CPU faster the later it was picked. In VSMK its speed comes from its rank on
   // the Lounge, with some luck in every race.
-  const RACE_LUCK = 0.04;
+  const RACE_LUCK = 0.06;
   let skillsUsed = false;
   let difficultyReads = 0;
 
