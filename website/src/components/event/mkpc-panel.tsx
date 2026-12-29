@@ -99,14 +99,17 @@ export function MkpcPanel({
             <li>
               Click &quot;Pick the CPUs&quot;. The first time, choose any character for yourself:
               it&apos;s remembered for the next times. The CPUs follow, and the difficulty and your
-              stats are set for the tier.
+              stats are set for the tier. Alone, each CPU is as fast as its rank.
             </li>
             <li>Before each race, the track to pick and its cup get a green frame.</li>
             <li>
               After the 4th race, click &quot;Send points&quot; in the VSMK box: they arrive in
               &quot;Points and table&quot;.
             </li>
-            <li>For the next GP, roll its order and click &quot;Open in MKPC&quot; again.</li>
+            <li>
+              For the next GP, choose it here and click &quot;Open in MKPC&quot; again.
+              {played.humans.length > 1 && " Roll its order first."}
+            </li>
           </ol>
           <p>
             On a custom track page, use &quot;Copy picks for MKPC&quot; here and &quot;Paste

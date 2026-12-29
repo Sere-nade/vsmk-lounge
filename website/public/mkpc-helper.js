@@ -63,9 +63,10 @@
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
       const data = JSON.parse(new TextDecoder().decode(bytes));
       if (!Array.isArray(data.picks) || data.picks.length === 0) return null;
-      const picks = data.picks.map(([name, id]) => ({
+      const picks = data.picks.map(([name, id, skill]) => ({
         name: String(name),
         id: Number.isInteger(id) && id > 0 ? id : null,
+        skill: skill >= 0.5 && skill <= 1.5 ? skill : null,
       }));
       const { difficulty, stats, tracks, players, gp } = data;
       return {
@@ -423,6 +424,59 @@
     apply();
   }
 
+  // MKPC makes a CPU faster the later it was picked. In VSMK its speed comes from its rank on
+  // the Lounge, with some luck in every race.
+  const RACE_LUCK = 0.04;
+  let skillsUsed = false;
+  let difficultyReads = 0;
+
+  function giveSkill(kart) {
+    const humans = window.aPlaces.length - named.length;
+    // The game lists the humans, then the CPUs from last to first
+    const skill = kart.cpu && named[named.length - 1 - (kart.id - humans)]?.skill;
+    if (!skill || window.isOnline || !inNamedRace()) return;
+    const luck = 2 * RACE_LUCK * (Math.random() + Math.random() + Math.random() - 1.5);
+    const speed = skill * (1 + luck);
+    let { maxspeed, difficulty } = kart;
+    Object.defineProperties(kart, {
+      // The game copies its own speed for the CPU here. Mushrooms and rails set other values.
+      maxspeed: {
+        enumerable: true,
+        configurable: true,
+        get: () => maxspeed,
+        set: (value) => (maxspeed = value === kart.maxspeed0 ? value * speed : value),
+      },
+      // The picking order only counts between CPUs of exactly the same difficulty
+      difficulty: {
+        enumerable: true,
+        configurable: true,
+        get: () => difficulty - ((difficultyReads = (difficultyReads + 1) % 1000) + 1) * 1e-12,
+        set: (value) => (difficulty = value),
+      },
+    });
+    skillsUsed = true;
+  }
+
+  // The game keeps its karts to itself, but it sets this property on every CPU when a race starts
+  const KART_PROPERTY = "distToFirstCache";
+  Object.defineProperty(Object.prototype, KART_PROPERTY, {
+    configurable: true,
+    get: () => undefined,
+    set(value) {
+      Object.defineProperty(this, KART_PROPERTY, {
+        value,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+      try {
+        giveSkill(this);
+      } catch {
+        // The race goes on with the game's own skill
+      }
+    },
+  });
+
   /** An unlocked regular character nobody has taken yet, the same one for a name if possible. */
   function freeCharacter(name) {
     const all = [...document.querySelectorAll('[id^="perso-selector-"]')].filter(
@@ -578,6 +632,7 @@
     }
 
     named = picks;
+    skillsUsed = false;
     for (const pick of picks) pick.character = null;
     while (now) {
       const { cpu } = now;
@@ -668,7 +723,10 @@
       host.hidden = $("track").hidden = false;
       showPickButtons(false);
       // What was picked is only worth reading before the first race
-      if (window.iRaceCount > 0) say("");
+      if (window.iRaceCount > 0) {
+        const failed = !window.isOnline && !skillsUsed && named.some((pick) => pick.skill);
+        say(failed ? "MKPC has changed, so the picking order decides the CPUs' skill for now." : "");
+      }
     }
     guide.screen = now;
 
@@ -687,7 +745,7 @@
         : "Pick it on the Lineup page, copy the picks there and paste them here.";
     if (race >= guide.tracks.length) {
       next = "This GP is over";
-      hint = "Send the points, then roll the next GP's order on the Lineup page.";
+      hint = "Send the points, then open the next GP from the Lineup page.";
     } else if (track.name === VOTE) {
       hint = "Pick the track you voted for.";
     } else if (track.name && place < 0) {

@@ -94,9 +94,11 @@ export function LineupPicker({
       ),
     });
     const next = sent.latest + 2;
+    const online = entries.filter((entry) => entry.human).length > 1;
+    const nextStep = online ? `roll the GP ${next} order` : `choose GP ${next} and open it in MKPC`;
     setReceived(
       `GP ${sent.latest + 1} points received. ` +
-        (next <= GP_COUNT ? `Next: roll the GP ${next} order.` : "The table is ready to copy.")
+        (next <= GP_COUNT ? `Next: ${nextStep}.` : "The table is ready to copy.")
     );
   });
   useEffect(() => {
