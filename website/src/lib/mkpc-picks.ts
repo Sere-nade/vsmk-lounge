@@ -1,14 +1,17 @@
+import { mkpcTrackNumber, type TrackList } from "@/lib/event-tracks";
 import { MKPC_DIFFICULTIES, type MkpcSettings } from "@/lib/lineup";
 import { MKPC_URL } from "@/lib/mkpc-skins";
 
 export type MkpcPick = { name: string; skinId: number | null };
+export type MkpcTracks = { list: TrackList; names: (string | null)[] };
 
 /** Picks for the helper that runs in MKPC (public/mkpc-helper.js), as text safe in an address. */
 export function encodePicks(
   label: string,
   humans: number,
   picks: MkpcPick[],
-  settings: MkpcSettings | undefined
+  settings: MkpcSettings | undefined,
+  tracks: MkpcTracks
 ): string {
   const data = {
     label,
@@ -16,6 +19,7 @@ export function encodePicks(
     picks: picks.map((pick) => [pick.name, pick.skinId]),
     difficulty: settings && MKPC_DIFFICULTIES.indexOf(settings.difficulty),
     stats: settings?.stats,
+    tracks: tracks.names.map((name) => name && [name, mkpcTrackNumber(tracks.list, name)]),
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   const base64 = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));

@@ -95,6 +95,17 @@ const CT_TRACKS: [string, number][] = [
 
 export const TRACKS: Record<TrackList, [string, number][]> = { RT: RT_TRACKS, CT: CT_TRACKS };
 
+/** Tracks of one GP. Those that aren't picked yet are null. */
+export function gpTracks(tracks: string[], gp: number): (string | null)[] {
+  return Array.from({ length: RACES_PER_GP }, (_, i) => tracks[gp * RACES_PER_GP + i] ?? null);
+}
+
+/** Place of an RT track in Mario Kart PC, from 0. The list above is in the game's order. */
+export function mkpcTrackNumber(list: TrackList, name: string): number | null {
+  const index = list === "RT" ? RT_TRACKS.findIndex(([track]) => track === name) : -1;
+  return index === -1 ? null : index;
+}
+
 /** Picks the next track. A track never comes back in the same event, but a vote can. */
 export function pickTrack(list: TrackList, picked: string[]): string {
   if (Math.random() < VOTE_CHANCE) return VOTE;

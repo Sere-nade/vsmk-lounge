@@ -19,15 +19,24 @@
       div { font: 14px/1.4 system-ui, sans-serif; color: #fff; }
       #box { width: 250px; padding: 12px; background: #1f1f1f; border: 1px solid #454d55; border-radius: 6px; }
       #title { font-weight: 700; margin-bottom: 4px; }
+      #track { margin-bottom: 8px; padding: 8px; border: 1px solid #b0f442; border-radius: 4px; }
+      #next { font-weight: 700; color: #b0f442; margin-bottom: 4px; }
+      #hint { margin-bottom: 6px; }
       #info { white-space: pre-line; margin-bottom: 8px; color: #d4d4d8; }
       button { font: inherit; font-weight: 600; color: #fff; background: #1b6ec2; border: 0; border-radius: 4px; padding: 6px 10px; margin: 0 4px 4px 0; cursor: pointer; }
       button.plain { background: #343a40; }
+      button:disabled { opacity: 0.4; cursor: default; }
       button[hidden], div[hidden] { display: none; }
     </style>
     <div id="box">
       <div id="title">VSMK CPUs</div>
+      <div id="track" hidden>
+        <div id="next"></div>
+        <div id="hint"></div>
+        <button id="before" class="plain" title="Previous race">\u25C4</button><button id="after" class="plain" title="Next race">\u25BA</button>
+      </div>
       <div id="info" role="status"></div>
-      <button id="pick">Pick the CPUs</button><button id="stop" hidden>Stop</button><button id="paste" class="plain">Paste picks</button><button id="hide" class="plain">Hide</button>
+      <button id="pick">Pick the CPUs</button><button id="stop" hidden>Stop</button><button id="paste" class="plain">Paste picks</button><button id="forget" class="plain" hidden>Change my character</button><button id="hide" class="plain">Hide</button>
     </div>`;
   document.body.appendChild(host);
   const $ = (id) => root.getElementById(id);
@@ -37,6 +46,7 @@
 
   let lineup = null;
   let running = false;
+  let guide = null;
   const say = (text) => ($("info").textContent = text);
 
   function read(code) {
@@ -49,11 +59,17 @@
         name: String(name),
         id: Number.isInteger(id) && id > 0 ? id : null,
       }));
-      const { difficulty, stats } = data;
+      const { difficulty, stats, tracks } = data;
       return {
         label: String(data.label ?? ""),
         humans: Number(data.humans) || 0,
         picks,
+        tracks: Array.isArray(tracks)
+          ? tracks.map((track) => ({
+              name: track ? String(track[0]) : null,
+              number: Number.isInteger(track?.[1]) ? track[1] : null,
+            }))
+          : [],
         difficulty: DIFFICULTIES[difficulty] ? difficulty : null,
         stats:
           Array.isArray(stats) &&
@@ -80,6 +96,8 @@
     const next = read(code);
     if (!next) return false;
     lineup = next;
+    // Tracks can be picked one by one during the GP
+    if (guide?.label === next.label) guide.tracks = next.tracks;
     const missing = next.picks.filter((pick) => !pick.id).length;
     say(
       `${next.label}: ${next.picks.length} CPUs ready.` +
@@ -115,6 +133,9 @@
   window.xhr = (page, data, done, ...rest) => {
     if (page !== "selectPerso.php" && page !== "myPersos.php") {
       return gameXhr(page, data, done, ...rest);
+    }
+    if (choosingOwn && page === "selectPerso.php") {
+      ownChoice = { id: Number(String(data).replace("id=", "")) };
     }
     sending++;
     const answered = (response) => {
@@ -296,6 +317,76 @@
     return null;
   }
 
+  // The player's own character, remembered in this browser
+  const OWN_KEY = "vsmk-character";
+  let own = null;
+  let choosingOwn = false;
+  let ownChoice = null;
+  try {
+    own = JSON.parse(localStorage.getItem(OWN_KEY));
+  } catch {
+    // Private browsing: the player picks their character every time
+  }
+
+  function saveOwn(character) {
+    own = character;
+    $("forget").hidden = !own;
+    try {
+      if (own) localStorage.setItem(OWN_KEY, JSON.stringify(own));
+      else localStorage.removeItem(OWN_KEY);
+    } catch {
+      // It still works until the page is closed
+    }
+  }
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      const selector = event.target.closest?.('[id^="perso-selector-"]');
+      if (!choosingOwn || !selector?.onclick) return;
+      const character = selector.id.replace("perso-selector-", "");
+      const skin = character.match(/^cp-\w+-(\d+)$/);
+      ownChoice = skin ? { id: Number(skin[1]) } : { character };
+    },
+    true
+  );
+
+  /** Gives the first CPU screen, or null if the player has to pick their character. */
+  async function pickOwn() {
+    if (!own) return null;
+    say(`You: ${own.name}`);
+    if (own.id) {
+      const { now, found } = await pickSkin(own.id, 0, false);
+      if (found) return now;
+      // The game took another skin instead
+      if (now) stepBack();
+    } else {
+      const selector = document.getElementById(`perso-selector-${own.character}`);
+      if (selector?.onclick) {
+        selector.click();
+        return screen();
+      }
+    }
+    say(`${own.name} isn't available anymore.\nPick your own character.\nThe CPUs will follow.`);
+    return null;
+  }
+
+  function rememberOwn() {
+    if (!ownChoice) return;
+    const { id, character } = ownChoice;
+    const skins = [...loadedSkins.entries(), ...Object.entries(window.customPersos)];
+    const name = id
+      ? skins.find(([key]) => key.endsWith(`-${id}`))?.[1].name
+      : capitalize(regularName(character));
+    saveOwn({ id, character, name: name ?? "your character" });
+  }
+
+  function stepBack() {
+    [...document.querySelectorAll("input[type=button]")]
+      .find((input) => input.value === "\u25C4")
+      .click();
+  }
+
   /** Waits until the player has picked a CPU. Gives the next screen, or null once it's over. */
   async function pickedByHand(cpu, last) {
     let gone = 0;
@@ -336,11 +427,20 @@
       throw new Error("Open VS and choose the number of players first, then click again.");
     }
     let now = screen();
-    if (!now) say("Now pick your own character.\nThe CPUs will follow.");
-    while (!now) {
-      await wait(80);
-      if (!running) throw new Error("Stopped.");
-      now = screen();
+    // The first player's character is the only one to remember
+    if (!now && humans <= 1) now = await pickOwn();
+    if (!now) {
+      if (!own || humans > 1) say("Now pick your own character.\nThe CPUs will follow.");
+      ownChoice = null;
+      choosingOwn = humans <= 1;
+      while (!now) {
+        await wait(80);
+        if (!running) throw new Error("Stopped.");
+        now = screen();
+      }
+      choosingOwn = false;
+      await gameReady();
+      rememberOwn();
     }
     if (now.total !== picks.length) {
       throw new Error(
@@ -367,9 +467,7 @@
             );
           }
           if (now?.cpu !== cpu) {
-            [...document.querySelectorAll("input[type=button]")]
-              .find((input) => input.value === "\u25C4")
-              .click();
+            stepBack();
             now = screen();
           }
         }
@@ -396,13 +494,102 @@
     return offline ? tierSettings(lineup) : "";
   }
 
+  // Tells which track to pick on the game's cup and track screens
+  const VOTE = "[Vote]";
+  const plain = (name) => name.replace(/<[^>]*>/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+
+  /** Place of a track in the game, from 0. Custom cups are searched by name. */
+  function trackPlace({ name, number }) {
+    if (number !== null && window.page === "MK") return number;
+    const names = window.lCircuits.slice(0, window.NBCIRCUITS).map(plain);
+    return names.indexOf(plain(name.replace(/^(SNES|GBA|DS) /, "")));
+  }
+
+  const outline = (element, wanted) => {
+    element.style.outline = wanted ? "4px solid #b0f442" : "";
+    element.style.outlineOffset = wanted ? "3px" : "";
+  };
+
+  /** Picking only works from the VS menu, not from the cup and track screens. */
+  function showPickButtons(shown) {
+    $("pick").hidden = !shown;
+    $("forget").hidden = !shown || !own;
+  }
+
+  function showTrack() {
+    if (!guide || running) return;
+    if (document.querySelector('[id^="perso-selector-"]')) {
+      guide = null;
+      $("track").hidden = true;
+      showPickButtons(true);
+      return;
+    }
+    const cups = [...document.querySelectorAll("img.pixelated")].filter(
+      (image) => image.onclick && /^\d+$/.test(image.alt)
+    );
+    const maps = [...document.querySelectorAll("div")].filter((map) => map.onclick && map.ref);
+    const now = cups.length > 0 ? "cup" : maps.length > 0 ? "track" : null;
+    if (!now) {
+      // The race is starting
+      if (guide.screen) host.hidden = $("track").hidden = true;
+      guide.screen = null;
+      return;
+    }
+    if (!guide.screen) {
+      host.hidden = $("track").hidden = false;
+      showPickButtons(false);
+      // What was picked is only worth reading before the first race
+      if (window.iRaceCount > 0) say("");
+    }
+    guide.screen = now;
+
+    const race = window.iRaceCount + guide.shift;
+    const track = guide.tracks[race];
+    const place = track?.name && track.name !== VOTE ? trackPlace(track) : -1;
+    for (const cup of cups) outline(cup, place >= 0 && Number(cup.alt) === Math.floor(place / 4));
+    for (const map of maps) outline(map, map.ref === place + 1);
+
+    let next = `Race ${race + 1}: ${track?.name ?? "no track yet"}`;
+    let hint =
+      window.page === "MK"
+        ? 'Pick it on the Lineup page, then click "Open in MKPC" again.'
+        : "Pick it on the Lineup page, copy the picks there and paste them here.";
+    if (race >= guide.tracks.length) {
+      next = "This GP is over";
+      hint = "Roll the next GP's order on the Lineup page.";
+    } else if (track.name === VOTE) {
+      hint = "Pick the track you voted for.";
+    } else if (track.name && place < 0) {
+      hint = "I can't find it on this page, so look for it yourself.";
+    } else if (track.name && now === "cup") {
+      hint = "It's in the cup with the green frame.";
+    } else if (track.name) {
+      hint = maps.some((map) => map.ref === place + 1)
+        ? "It has the green frame."
+        : "It's in another cup, so go back.";
+    }
+    $("next").textContent = next;
+    $("hint").textContent = hint;
+    $("before").disabled = race <= 0;
+    $("after").disabled = race >= guide.tracks.length;
+  }
+  setInterval(showTrack, 200);
+  $("before").onclick = () => guide && (guide.shift--, showTrack());
+  $("after").onclick = () => guide && (guide.shift++, showTrack());
+
+  $("forget").onclick = () => {
+    saveOwn(null);
+    say("Next time, pick your own character and I'll remember it.");
+  };
+
   $("pick").onclick = async () => {
     if (!lineup) {
       say('Click "Open in MKPC" on the Lineup page, or copy the picks there and paste them here.');
       return;
     }
     running = true;
-    $("pick").hidden = $("paste").hidden = true;
+    guide = null;
+    $("pick").hidden = $("paste").hidden = $("forget").hidden = $("track").hidden = true;
     $("stop").hidden = false;
     try {
       const settings = await pickAll();
@@ -410,16 +597,20 @@
       say(
         [
           `Done! ${lineup.picks.length} CPUs picked.`,
+          ...(own && lineup.humans <= 1 ? [`You: ${own.name}`] : []),
           ...(settings ? [settings] : []),
           ...renamed.map((pick) => `${pick.name} is ${capitalize(regularName(pick.character))}`),
         ].join("\n")
       );
-      setTimeout(() => !running && (host.hidden = true), renamed.length > 0 ? 8000 : 4000);
+      const { label, tracks } = lineup;
+      if (tracks.length > 0) guide = { label, tracks, shift: 0, screen: null };
+      setTimeout(() => !running && !guide?.screen && (host.hidden = true), renamed.length > 0 ? 8000 : 4000);
     } catch (error) {
       say(error.message);
     }
-    running = false;
+    running = choosingOwn = false;
     $("pick").hidden = $("paste").hidden = false;
+    $("forget").hidden = !own;
     $("stop").hidden = true;
   };
   $("stop").onclick = () => (running = false);
@@ -436,6 +627,7 @@
   };
 
   window.addEventListener("hashchange", loadFromAddress);
+  $("forget").hidden = !own;
   window.vsmkPicker = { show: () => (host.hidden = false) };
   say('No picks yet. Click "Open in MKPC" on the Lineup page, or paste them.');
   loadFromAddress();
