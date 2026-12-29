@@ -123,6 +123,20 @@
   const choosingOwnCharacter = () =>
     /Choose player|Choisissez joueur/.test(document.body.innerText);
 
+  /**
+   * Choosing a skin closes the character screen, but the game forgets its stats box. The box then
+   * stays visible if the mouse was over a character. An open screen still needs its own box.
+   */
+  function removeLeftoverStats() {
+    if (document.querySelector('[id^="perso-selector-"]')) return;
+    for (const table of document.querySelectorAll("body > table")) {
+      const bars = [...table.querySelectorAll("td > div")].filter(
+        (bar) => bar.style.backgroundColor === "rgb(131, 128, 87)"
+      );
+      if (bars.length === 4) table.remove();
+    }
+  }
+
   // For each pick, the game tells MKPC, asks which skins were picked last, takes the first one,
   // and tells MKPC again. A new pick made before all that is over could be replaced by the old
   // one, so follow these requests.
@@ -134,6 +148,7 @@
     if (page !== "selectPerso.php" && page !== "myPersos.php") {
       return gameXhr(page, data, done, ...rest);
     }
+    if (page === "selectPerso.php") removeLeftoverStats();
     if (choosingOwn && page === "selectPerso.php") {
       ownChoice = { id: Number(String(data).replace("id=", "")) };
     }
