@@ -217,7 +217,14 @@ export async function renamePlayerAction(
   const mergeConfirmed = formBoolean(formData.get("mergeConfirmed"));
   const existing = await prisma.player.findUnique({
     where: { id: playerId },
-    select: { id: true, name: true, discordId: true, countryCode: true, isActive: true },
+    select: {
+      id: true,
+      name: true,
+      discordId: true,
+      countryCode: true,
+      mkpcSkin: true,
+      isActive: true,
+    },
   });
   if (!existing) return { error: "Player not found." };
   if (existing.name === name) return { success: "Name is already up to date." };
@@ -244,6 +251,7 @@ export async function renamePlayerAction(
               name: true,
               discordId: true,
               countryCode: true,
+              mkpcSkin: true,
               isActive: true,
             },
           });
@@ -383,6 +391,7 @@ export async function renamePlayerAction(
             where: { id: target.id },
             data: {
               countryCode: target.countryCode ?? existing.countryCode,
+              mkpcSkin: target.mkpcSkin ?? existing.mkpcSkin,
               isActive: target.isActive || existing.isActive,
             },
           });

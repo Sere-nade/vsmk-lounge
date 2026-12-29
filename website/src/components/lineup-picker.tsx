@@ -226,7 +226,14 @@ export function LineupPicker({
       </div>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <TracksPanel event={event} update={update} />
-        <OrderPanel event={event} update={update} entries={entries} gps={gps} rankTiers={rankTiers} />
+        <OrderPanel
+          event={event}
+          update={update}
+          entries={entries}
+          gps={gps}
+          players={players}
+          rankTiers={rankTiers}
+        />
       </div>
       {lineup && (
         <ResultsPanel event={event} update={update} lineup={lineup} gps={gps} />

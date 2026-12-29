@@ -43,6 +43,8 @@ export type LineupPlayer = {
   mmr: number;
   countryCode: string | null;
   neverCpu: boolean;
+  /** Character of this player in Mario Kart PC */
+  skinId: number | null;
 };
 
 export type LineupEntry = {
