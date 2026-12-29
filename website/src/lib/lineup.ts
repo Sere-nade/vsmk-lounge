@@ -4,23 +4,40 @@ import { getRankForMmr, type RankTier } from "@/lib/ranks";
 
 export const LOBBY_SIZE = 12;
 
-/** Lowest and highest rank of the CPUs in each tier. Names must match the season's ranks. */
-export const LINEUP_TIERS: { name: string; low: string; high: string; inRandom: boolean }[] = [
-  { name: "X", low: "Diamond 1", high: "Grandmaster", inRandom: false },
-  { name: "S", low: "Pearl 2", high: "Grandmaster", inRandom: true },
-  { name: "A", low: "Pearl 1", high: "Grandmaster", inRandom: true },
-  { name: "AB", low: "Sapphire 2", high: "Pearl 1", inRandom: true },
-  { name: "B", low: "Sapphire 1", high: "Sapphire 2", inRandom: true },
-  { name: "BC", low: "Platinum 2", high: "Sapphire 1", inRandom: true },
-  { name: "C", low: "Platinum 1", high: "Platinum 2", inRandom: true },
-  { name: "CD", low: "Gold 2", high: "Platinum 1", inRandom: true },
-  { name: "D", low: "Gold 1", high: "Gold 2", inRandom: true },
-  { name: "DE", low: "Silver 2", high: "Gold 1", inRandom: true },
-  { name: "E", low: "Silver 1", high: "Silver 2", inRandom: true },
-  { name: "EF", low: "Bronze 2", high: "Silver 1", inRandom: true },
-  { name: "F", low: "Bronze 1", high: "Bronze 2", inRandom: true },
-  { name: "FG", low: "Iron 2", high: "Bronze 1", inRandom: true },
-  { name: "G", low: "Iron 1", high: "Iron 2", inRandom: true },
+/** Difficulties of Mario Kart PC, in its order and with its names. */
+export const MKPC_DIFFICULTIES = ["Easy", "Medium", "Difficult", "Extreme", "Impossible"] as const;
+
+/** How Mario Kart PC is set up for a tier. */
+export type MkpcSettings = {
+  difficulty: (typeof MKPC_DIFFICULTIES)[number];
+  /** The human's acceleration, speed, handling and weight, from 0 to 24 as in MKPC's editor */
+  stats: [number, number, number, number];
+};
+
+export type LineupTier = MkpcSettings & {
+  name: string;
+  /** Lowest and highest rank of the CPUs. Names must match the season's ranks. */
+  low: string;
+  high: string;
+  inRandom: boolean;
+};
+
+export const LINEUP_TIERS: LineupTier[] = [
+  { name: "X", low: "Diamond 1", high: "Grandmaster", inRandom: false, difficulty: "Impossible", stats: [5, 5, 5, 5] },
+  { name: "S", low: "Pearl 2", high: "Grandmaster", inRandom: true, difficulty: "Impossible", stats: [7, 7, 7, 7] },
+  { name: "A", low: "Pearl 1", high: "Grandmaster", inRandom: true, difficulty: "Impossible", stats: [9, 9, 9, 9] },
+  { name: "AB", low: "Sapphire 2", high: "Pearl 1", inRandom: true, difficulty: "Impossible", stats: [12, 12, 12, 12] },
+  { name: "B", low: "Sapphire 1", high: "Sapphire 2", inRandom: true, difficulty: "Extreme", stats: [0, 0, 0, 0] },
+  { name: "BC", low: "Platinum 2", high: "Sapphire 1", inRandom: true, difficulty: "Extreme", stats: [1, 1, 1, 1] },
+  { name: "C", low: "Platinum 1", high: "Platinum 2", inRandom: true, difficulty: "Extreme", stats: [2, 2, 2, 2] },
+  { name: "CD", low: "Gold 2", high: "Platinum 1", inRandom: true, difficulty: "Extreme", stats: [3, 3, 3, 3] },
+  { name: "D", low: "Gold 1", high: "Gold 2", inRandom: true, difficulty: "Extreme", stats: [4, 4, 4, 4] },
+  { name: "DE", low: "Silver 2", high: "Gold 1", inRandom: true, difficulty: "Extreme", stats: [5, 5, 5, 5] },
+  { name: "E", low: "Silver 1", high: "Silver 2", inRandom: true, difficulty: "Extreme", stats: [7, 7, 7, 7] },
+  { name: "EF", low: "Bronze 2", high: "Silver 1", inRandom: true, difficulty: "Difficult", stats: [0, 0, 0, 0] },
+  { name: "F", low: "Bronze 1", high: "Bronze 2", inRandom: true, difficulty: "Difficult", stats: [2, 2, 2, 2] },
+  { name: "FG", low: "Iron 2", high: "Bronze 1", inRandom: true, difficulty: "Difficult", stats: [3, 3, 3, 3] },
+  { name: "G", low: "Iron 1", high: "Iron 2", inRandom: true, difficulty: "Difficult", stats: [4, 4, 4, 4] },
 ];
 
 /** Chance (%) of each format when the mode is left on Random. */

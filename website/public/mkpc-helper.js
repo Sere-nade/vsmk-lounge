@@ -7,6 +7,8 @@
   }
 
   const HASH = "#vsmk=";
+  const DIFFICULTIES = ["Easy", "Medium", "Difficult", "Extreme", "Impossible"];
+  const MAX_STAT = 24;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const host = document.createElement("div");
@@ -47,10 +49,31 @@
         name: String(name),
         id: Number.isInteger(id) && id > 0 ? id : null,
       }));
-      return { label: String(data.label ?? ""), humans: Number(data.humans) || 0, picks };
+      const { difficulty, stats } = data;
+      return {
+        label: String(data.label ?? ""),
+        humans: Number(data.humans) || 0,
+        picks,
+        difficulty: DIFFICULTIES[difficulty] ? difficulty : null,
+        stats:
+          Array.isArray(stats) &&
+          stats.length === 4 &&
+          stats.every((stat) => Number.isInteger(stat) && stat >= 0 && stat <= MAX_STAT)
+            ? stats
+            : null,
+      };
     } catch {
       return null;
     }
+  }
+
+  function tierSettings({ difficulty, stats }) {
+    return [
+      difficulty !== null && `${DIFFICULTIES[difficulty]} CPUs.`,
+      stats && `Your stats: ${stats.join(" ")}.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
 
   function load(code) {
@@ -210,6 +233,46 @@
     }
   }).observe(document.body, { childList: true, subtree: true });
 
+  // The player's stats for the tier, on whichever character they chose. The game loads the
+  // characters again before every race, so this keeps running until it shows the character menu.
+  let statsTimer = null;
+  const originals = new WeakMap();
+
+  function tierStats(key, before, stats) {
+    const tier = [];
+    stats.forEach((stat, i) =>
+      Object.defineProperty(tier, i, {
+        enumerable: true,
+        // The game only uses the weight of a CPU's character
+        get: () => (i === 3 && window.aPlayers.includes(key) ? before[3] : stat / MAX_STAT),
+        set: (value) => (before[i] = value),
+      })
+    );
+    originals.set(tier, before);
+    return tier;
+  }
+
+  function resetStats() {
+    clearInterval(statsTimer);
+    for (const characters of [window.cp, window.baseCp]) {
+      for (const key of Object.keys(characters)) {
+        characters[key] = originals.get(characters[key]) ?? characters[key];
+      }
+    }
+  }
+
+  function setStats(stats) {
+    const apply = () => {
+      if (document.querySelector('[id^="perso-selector-"]')) return resetStats();
+      for (const [key, own] of Object.entries(window.cp)) {
+        if (!originals.has(own)) window.cp[key] = tierStats(key, own, stats);
+      }
+    };
+    resetStats();
+    statsTimer = setInterval(apply, 50);
+    apply();
+  }
+
   /** An unlocked regular character nobody has taken yet, the same one for a name if possible. */
   function freeCharacter(name) {
     const all = [...document.querySelectorAll('[id^="perso-selector-"]')].filter(
@@ -264,7 +327,11 @@
   }
 
   async function pickAll() {
-    const { picks, humans } = lineup;
+    const { picks, humans, difficulty, stats } = lineup;
+    resetStats();
+    // Online, the room decides the difficulty and the other players see your stats
+    const offline = !window.isOnline;
+    if (offline && difficulty !== null) window.selectedDifficulty = difficulty;
     if (!screen() && !choosingOwnCharacter() && !openChoice(picks.length + Math.max(1, humans))) {
       throw new Error("Open VS and choose the number of players first, then click again.");
     }
@@ -325,6 +392,8 @@
     for (const key of window.aPlayers) {
       if (loadedSkins.has(key)) window.customPersos[key] ??= loadedSkins.get(key);
     }
+    if (offline && stats) setStats(stats);
+    return offline ? tierSettings(lineup) : "";
   }
 
   $("pick").onclick = async () => {
@@ -336,15 +405,16 @@
     $("pick").hidden = $("paste").hidden = true;
     $("stop").hidden = false;
     try {
-      await pickAll();
+      const settings = await pickAll();
       const renamed = lineup.picks.filter((pick) => pick.character);
       say(
         [
           `Done! ${lineup.picks.length} CPUs picked.`,
+          ...(settings ? [settings] : []),
           ...renamed.map((pick) => `${pick.name} is ${capitalize(regularName(pick.character))}`),
         ].join("\n")
       );
-      setTimeout(() => !running && (host.hidden = true), renamed.length > 0 ? 8000 : 2500);
+      setTimeout(() => !running && (host.hidden = true), renamed.length > 0 ? 8000 : 4000);
     } catch (error) {
       say(error.message);
     }
