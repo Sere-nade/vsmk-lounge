@@ -46,8 +46,10 @@ export function MkpcPanel({
       </div>
       {missing.length > 0 && (
         <p className="text-amber-400">
-          No skin saved for {missing.join(", ")}. You&apos;ll pick {missing.length === 1 ? "it" : "them"}{" "}
-          yourself in MKPC.
+          No skin saved for {missing.join(", ")}. MKPC will show{" "}
+          {missing.length === 1
+            ? "a regular character with this name."
+            : "regular characters with these names."}
         </p>
       )}
       {helpOpen && (
