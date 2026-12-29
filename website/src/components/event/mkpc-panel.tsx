@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { buttonClass, CopyButton } from "@/components/event/ui";
 import type { MkpcSettings } from "@/lib/lineup";
-import { encodePicks, helperBookmark, mkpcGameUrl, type MkpcPick } from "@/lib/mkpc-picks";
+import {
+  encodePicks,
+  helperBookmark,
+  mkpcGameUrl,
+  type MkpcPick,
+  type MkpcTracks,
+} from "@/lib/mkpc-picks";
 
 /** Sends the CPUs of a GP to the helper that picks them in Mario Kart PC. */
 export function MkpcPanel({
@@ -11,14 +17,16 @@ export function MkpcPanel({
   humans,
   picks,
   settings,
+  tracks,
 }: {
   label: string;
   humans: number;
   picks: MkpcPick[];
   settings: MkpcSettings | undefined;
+  tracks: MkpcTracks;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
-  const code = encodePicks(label, humans, picks, settings);
+  const code = encodePicks(label, humans, picks, settings, tracks);
   const missing = picks.filter((pick) => pick.skinId === null).map((pick) => pick.name);
 
   // React refuses javascript: links, so the address is set on the element itself
@@ -47,6 +55,16 @@ export function MkpcPanel({
           How it works
         </button>
       </div>
+      {tracks.names.some(Boolean) ? (
+        <p className="text-zinc-300">
+          Tracks: {tracks.names.map((name, i) => `${i + 1}. ${name ?? "-"}`).join(" \u00b7 ")}
+        </p>
+      ) : (
+        <p className="text-amber-400">
+          No tracks for this GP yet. Pick them above first, so MKPC can show you which one to
+          choose.
+        </p>
+      )}
       {settings && (
         <p className="text-zinc-300">
           {settings.difficulty} CPUs. Your stats: {settings.stats.join(" ")}.
@@ -78,9 +96,11 @@ export function MkpcPanel({
             <li>Click &quot;Open in MKPC&quot; and go to VS, then 1 player.</li>
             <li>Set the class, then click the bookmark.</li>
             <li>
-              Click &quot;Pick the CPUs&quot; and choose any character for yourself. The CPUs
-              follow, and the difficulty and your stats are set for the tier.
+              Click &quot;Pick the CPUs&quot;. The first time, choose any character for yourself:
+              it&apos;s remembered for the next times. The CPUs follow, and the difficulty and your
+              stats are set for the tier.
             </li>
+            <li>Before each race, the track to pick and its cup get a green frame.</li>
             <li>For the next GP, roll its order and click &quot;Open in MKPC&quot; again.</li>
           </ol>
           <p>
