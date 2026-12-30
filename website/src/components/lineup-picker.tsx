@@ -11,6 +11,7 @@ import { buttonClass, CopyButton } from "@/components/event/ui";
 import type { MogiFormat } from "@/generated/prisma/enums";
 import { GP_COUNT, readGpPoints } from "@/lib/event-table";
 import {
+  cleanTag,
   cpuPool,
   drawLineup,
   isMmrInTier,
@@ -23,6 +24,7 @@ import {
   randomFormat,
   randomTier,
   swapCpu,
+  teamTag,
   type Lineup,
   type LineupEntry,
   type LineupPlayer,
@@ -32,6 +34,9 @@ import { decodePoints, LINEUP_WINDOW } from "@/lib/mkpc-points";
 import { getRankForMmr, type RankTier } from "@/lib/ranks";
 
 const RANDOM = "random";
+
+/** Colors MKPC gives to its teams, in its order. */
+const MKPC_TEAM_COLORS = ["#6699ff", "#ff5f5f", "#66d966", "#ffdd33", "#ff9933", "#ff77ff"];
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -95,10 +100,10 @@ export function LineupPicker({
     });
     const next = sent.latest + 2;
     const online = entries.filter((entry) => entry.human).length > 1;
-    const nextStep = online ? `roll the GP ${next} order` : `choose GP ${next} and open it in MKPC`;
+    const nextStep = online ? `Next: roll the GP ${next} order.` : "Go on with the next race in MKPC.";
     setReceived(
       `GP ${sent.latest + 1} points received. ` +
-        (next <= GP_COUNT ? `Next: ${nextStep}.` : "The table is ready to copy.")
+        (next <= GP_COUNT ? nextStep : "The table is ready to copy.")
     );
   });
   useEffect(() => {
@@ -261,6 +266,11 @@ export function LineupPicker({
             lineup={lineup}
             rankTiers={rankTiers}
             onSwap={swap}
+            onTag={(team, text) => {
+              const tags = lineup.teams.map((_, i) => lineup.tags?.[i] ?? "");
+              tags[team] = cleanTag(text);
+              update({ lineup: { ...lineup, tags } });
+            }}
           />
         ) : (
           <p className="lounge-panel p-6 text-center text-zinc-400">
@@ -296,10 +306,12 @@ function LineupResult({
   lineup,
   rankTiers,
   onSwap,
+  onTag,
 }: {
   lineup: Lineup;
   rankTiers: RankTier[];
   onSwap: (name: string) => void;
+  onTag: (team: number, text: string) => void;
 }) {
   const humans = lineup.teams.flat().filter((entry) => entry.human);
   const unknown = humans.filter((entry) => entry.mmr === null);
@@ -309,6 +321,8 @@ function LineupResult({
       attempt(() => isMmrInTier(entry.mmr ?? 0, lineup.tier, rankTiers)).value === false
   );
   const isFfa = lineup.format === "FFA";
+  const tags = lineup.teams.map((_, i) => teamTag(lineup, i).toLowerCase());
+  const sameTags = !isFfa && new Set(tags).size < tags.length;
 
   return (
     <section aria-label="Lineup" className="min-w-0">
@@ -331,10 +345,30 @@ function LineupResult({
           Not on the leaderboard: {unknown.map((entry) => entry.name).join(", ")}
         </p>
       )}
+      {sameTags && (
+        <p className="mb-2 text-sm text-amber-400">
+          Two teams have the same tag. Change one of them to tell the teams apart.
+        </p>
+      )}
       <div className={`grid gap-3 ${isFfa ? "" : "md:grid-cols-2"}`}>
         {lineup.teams.map((team, i) => (
-          <div key={i} className="lounge-panel min-w-0 p-3">
-            {!isFfa && <h3 className="mb-1 text-sm font-semibold text-zinc-400">Team {i + 1}</h3>}
+          <div
+            key={i}
+            className="lounge-panel min-w-0 border-l-4 p-3"
+            style={{ borderColor: isFfa ? "transparent" : MKPC_TEAM_COLORS[i] }}
+          >
+            {!isFfa && (
+              <label className="mb-1 flex items-center gap-2 text-sm text-zinc-400">
+                Team tag
+                <input
+                  value={lineup.tags?.[i] ?? ""}
+                  placeholder={String(i + 1)}
+                  onChange={(e) => onTag(i, e.target.value)}
+                  className="lounge-input !min-h-9 !w-20 !py-1 text-center text-lg font-bold"
+                  style={{ color: MKPC_TEAM_COLORS[i] }}
+                />
+              </label>
+            )}
             <ul className="divide-y divide-[#454d55]">
               {team.map((entry) => (
                 <PlayerRow

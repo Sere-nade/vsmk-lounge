@@ -95,6 +95,14 @@ const CT_TRACKS: [string, number][] = [
 
 export const TRACKS: Record<TrackList, [string, number][]> = { RT: RT_TRACKS, CT: CT_TRACKS };
 
+/** The tracks from a GP until the end of the event. Those that aren't picked yet are null. */
+export function tracksFrom(tracks: string[], gp: number): (string | null)[] {
+  return Array.from(
+    { length: TRACKS_PER_EVENT - gp * RACES_PER_GP },
+    (_, i) => tracks[gp * RACES_PER_GP + i] ?? null
+  );
+}
+
 /** Tracks of one GP. Those that aren't picked yet are null. */
 export function gpTracks(tracks: string[], gp: number): (string | null)[] {
   return Array.from({ length: RACES_PER_GP }, (_, i) => tracks[gp * RACES_PER_GP + i] ?? null);

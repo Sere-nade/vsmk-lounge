@@ -36,7 +36,7 @@ export function ResultsPanel({
   return (
     <Panel title="Points and table">
       <p className="text-sm text-zinc-400">
-        After each GP, click &quot;Send points&quot; in MKPC&apos;s VSMK box and they arrive here.
+        Click &quot;Send points&quot; in MKPC&apos;s VSMK box and the points of each GP arrive here.
         You can also type them: one name|points line per player.
       </p>
       <div className="grid gap-4 md:grid-cols-3">

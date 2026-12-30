@@ -56,20 +56,21 @@ export function MkpcPanel({
           How it works
         </button>
       </div>
-      {tracks.names.some(Boolean) ? (
-        <p className="text-zinc-300">
-          Tracks: {tracks.names.map((name, i) => `${i + 1}. ${name ?? "-"}`).join(" \u00b7 ")}
-        </p>
-      ) : (
+      {!tracks.names.some(Boolean) && (
         <p className="text-amber-400">
-          No tracks for this GP yet. Pick them above first, so MKPC can show you which one to
-          choose.
+          No tracks yet. Pick them first, so MKPC can show you which one to choose.
         </p>
       )}
       {settings && (
         <p className="text-zinc-300">
           {settings.difficulty} CPUs. Your stats: {settings.stats.join(" ")}.
           {played.humans.length > 1 && " Online, set both yourself."}
+        </p>
+      )}
+      {played.teams && (
+        <p className="text-zinc-300">
+          In MKPC, each team has its color and its tag in front of the names. Items can
+          still hit teammates, but the CPUs try to avoid it.
         </p>
       )}
       {missing.length > 0 && (
@@ -102,14 +103,32 @@ export function MkpcPanel({
               stats are set for the tier. Alone, each CPU is as fast as its rank.
             </li>
             <li>Before each race, the track to pick and its cup get a green frame.</li>
-            <li>
-              After the 4th race, click &quot;Send points&quot; in the VSMK box: they arrive in
-              &quot;Points and table&quot;.
-            </li>
-            <li>
-              For the next GP, choose it here and click &quot;Open in MKPC&quot; again.
-              {played.humans.length > 1 && " Roll its order first."}
-            </li>
+            {played.humans.length > 1 ? (
+              <>
+                <li>
+                  After the 4th race, click &quot;Send points&quot; in the VSMK box: they arrive in
+                  &quot;Points and table&quot;.
+                </li>
+                <li>
+                  For the next GP, roll its order here and click &quot;Open in MKPC&quot; again.
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  Play the 12 races in a row with &quot;Next race&quot;. MKPC adds up everyone&apos;s
+                  points, and the teams&apos; points too.
+                </li>
+                <li>
+                  After the 12th race, click &quot;Send points&quot; in the VSMK box: the 3 GPs
+                  arrive in &quot;Points and table&quot;. You can also send them after races 4 and 8.
+                </li>
+                <li>
+                  If you have to leave in the middle, choose &quot;From race 5&quot; or &quot;From
+                  race 9&quot; here to go on.
+                </li>
+              </>
+            )}
           </ol>
           <p>
             On a custom track page, use &quot;Copy picks for MKPC&quot; here and &quot;Paste

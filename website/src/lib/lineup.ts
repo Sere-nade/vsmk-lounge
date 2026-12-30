@@ -72,7 +72,30 @@ export type LineupEntry = {
   human: boolean;
 };
 
-export type Lineup = { tier: string; format: MogiFormat; teams: LineupEntry[][] };
+export type Lineup = {
+  tier: string;
+  format: MogiFormat;
+  teams: LineupEntry[][];
+  /** One tag per team, empty in FFA. Lineups saved before tags existed have none. */
+  tags?: string[];
+};
+
+export const MAX_TAG_LENGTH = 4;
+
+/** Different letters, like the tags of a Lounge event. */
+function randomTags(amount: number): string[] {
+  return shuffle([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]).slice(0, amount);
+}
+
+/** Text a visitor typed, made safe for tables, where a tag is a single word. */
+export function cleanTag(text: string): string {
+  return [...text.replace(/[\s#]/g, "")].slice(0, MAX_TAG_LENGTH).join("");
+}
+
+/** A team's tag, or its number while it has none. */
+export function teamTag(lineup: Lineup, team: number): string {
+  return lineup.tags?.[team] || String(team + 1);
+}
 
 /** A problem the visitor can fix, safe to show as is. */
 export class LineupError extends Error {}
@@ -175,14 +198,14 @@ export function drawLineup(
 
   if (format === "FFA") {
     cpus.sort((a, b) => (b.mmr ?? 0) - (a.mmr ?? 0));
-    return { tier, format, teams: [[...humanEntries, ...cpus]] };
+    return { tier, format, teams: [[...humanEntries, ...cpus]], tags: [] };
   }
   const { teamCount, teamSize } = MOGI_FORMAT_SHAPE[format];
   const everyone = shuffle([...humanEntries, ...cpus]);
   const teams = Array.from({ length: teamCount }, (_, i) =>
     everyone.slice(i * teamSize, (i + 1) * teamSize)
   );
-  return { tier, format, teams };
+  return { tier, format, teams, tags: randomTags(teamCount) };
 }
 
 function toCpu({ name, mmr, countryCode }: LineupPlayer): LineupEntry {
@@ -211,7 +234,7 @@ export function swapCpu(
 export function lineupText(lineup: Lineup, modeLabel: string): string {
   const lines = lineup.teams.map((team, i) => {
     const names = team.map((entry) => entry.name);
-    return lineup.format === "FFA" ? names.join("\n") : `Team ${i + 1}: ${names.join(", ")}`;
+    return lineup.format === "FFA" ? names.join("\n") : `${teamTag(lineup, i)}: ${names.join(", ")}`;
   });
   return [`Tier ${lineup.tier} ${modeLabel}`, ...lines].join("\n");
 }
