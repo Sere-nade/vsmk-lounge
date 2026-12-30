@@ -777,6 +777,7 @@ export async function regenerateHlorenziTablesBatchAction(input: {
 
   const batchSize = Math.max(1, Math.min(Number(input.batchSize) || 5, 10));
   const where: Prisma.MogiWhereInput = {
+    isAutomatic: false,
     ...(input.cursor ? { id: { gt: input.cursor } } : {}),
     ...(input.overwrite ? {} : { tableImage: null }),
   };

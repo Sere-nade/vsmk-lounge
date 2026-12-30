@@ -294,6 +294,43 @@ export async function computeSeasonDataForPlayer(
   return { mmr, peakMmr, lowestMmr, stats };
 }
 
+type SeasonMogiPlayer = MogiPlayerWithRelations & { id: string; playerId: string };
+
+/** Every result of a season. Players share their team and event, as a season can have thousands. */
+async function loadSeasonMogiPlayers(seasonId: string): Promise<SeasonMogiPlayer[]> {
+  const mogis = await prisma.mogi.findMany({
+    where: { seasonId },
+    select: {
+      playedAt: true,
+      createdAt: true,
+      raceCount: true,
+      teams: {
+        select: {
+          players: {
+            select: {
+              id: true,
+              playerId: true,
+              score: true,
+              mmrChange: true,
+              mmrBefore: true,
+              mmrAfter: true,
+              isSubstitute: true,
+              subInRace: true,
+              subOutRace: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  return mogis.flatMap(({ teams, ...mogi }) =>
+    teams.flatMap(({ players }) => {
+      const mogiTeam = { mogi, players };
+      return players.map((player) => ({ ...player, mogiTeam }));
+    })
+  );
+}
+
 /** Bulk variant for the leaderboard - one query instead of one per player.
  * Legacy seasons include every active player. New explicit-player-base seasons only include
  * players who were carried into the season, played a mogi, or received a manual adjustment. */
@@ -306,10 +343,7 @@ export async function computeSeasonDataForAllPlayers(
       where: { seasonId },
       select: { playerId: true, mmr: true },
     }),
-    prisma.mogiPlayer.findMany({
-      where: { mogiTeam: { mogi: { seasonId } } },
-      select: { ...MOGI_PLAYER_SELECT, playerId: true },
-    }),
+    loadSeasonMogiPlayers(seasonId),
     prisma.mmrAdjustment.findMany({
       where: { seasonId },
       select: {
@@ -334,7 +368,7 @@ export async function computeSeasonDataForAllPlayers(
     placements.map((placement): [string, number] => [placement.playerId, placement.mmr])
   );
 
-  const byPlayer = new Map<string, (MogiPlayerWithRelations & { id: string })[]>();
+  const byPlayer = new Map<string, SeasonMogiPlayer[]>();
   for (const mp of allMogiPlayers) {
     const list = byPlayer.get(mp.playerId) ?? [];
     list.push(mp);

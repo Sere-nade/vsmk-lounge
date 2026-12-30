@@ -30,7 +30,7 @@ export default async function LineupPage() {
   ]);
   const rows = await prisma.player.findMany({
     where: { id: { in: [...seasonData.keys()] }, isActive: true },
-    select: { id: true, name: true, countryCode: true, discordId: true, mkpcSkin: true },
+    select: { id: true, name: true, countryCode: true, discordId: true, isHuman: true, mkpcSkin: true },
   });
   const neverCpu = new Set(NEVER_CPU.map((name) => name.toLowerCase()));
   // Only whether a player is human goes to the browser, never the Discord ID itself.
@@ -38,7 +38,8 @@ export default async function LineupPage() {
     name: player.name,
     mmr: seasonData.get(player.id)?.mmr ?? season.startingMmr,
     countryCode: player.countryCode,
-    neverCpu: Boolean(player.discordId) || neverCpu.has(player.name.toLowerCase()),
+    neverCpu:
+      player.isHuman || Boolean(player.discordId) || neverCpu.has(player.name.toLowerCase()),
     skinId: skinNumber(skinOf(player)?.key),
   }));
 
