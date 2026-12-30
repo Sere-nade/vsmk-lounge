@@ -55,6 +55,8 @@ model Player {
   countryCode      String?
   /// Character used for this player in Mario Kart PC
   mkpcSkin         String?
+  /// A real person, never picked as a CPU
+  isHuman          Boolean                 @default(false)
   mmr              Int                     @default(1000)
   peakMmr          Int                     @default(1000)
   isActive         Boolean                 @default(true)
@@ -65,6 +67,16 @@ model Player {
   seasonPlacements PlayerSeasonPlacement[]
 
   @@index([mmr])
+}
+
+/// One row: the automatic events between CPUs
+model CpuEventSettings {
+  id              String    @id
+  enabled         Boolean   @default(false)
+  /// When the owner last checked who is a real person
+  peopleCheckedAt DateTime?
+  lastEventAt     DateTime?
+  lastError       String?
 }
 
 model Season {
@@ -221,6 +233,8 @@ model Mogi {
   notes      String?
   sourceText String?
   tableImage Bytes?
+  /// Published by the site itself, with CPUs only
+  isAutomatic Boolean   @default(false)
   createdAt  DateTime   @default(now())
   teams      MogiTeam[]
 

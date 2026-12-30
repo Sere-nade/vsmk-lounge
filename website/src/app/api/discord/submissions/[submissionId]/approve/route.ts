@@ -176,7 +176,7 @@ export async function POST(
     raceCount: resultsData.raceCount,
     roomNumber: submission.roomNumber,
     seasonCategory: submission.seasonCategory,
-    tableImageBase64: Buffer.from(result.tableImage).toString("base64"),
+    tableImageBase64: Buffer.from(result.tableImage ?? []).toString("base64"),
     tier: resultsData.tierLabel,
   });
 }

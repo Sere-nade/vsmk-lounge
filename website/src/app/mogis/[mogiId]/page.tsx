@@ -125,11 +125,11 @@ export default async function MogiDetailPage({
       </div>
 
       <div className="space-y-5">
-        {mogi.tableImage ? (
+        {mogi.tableImage || mogi.isAutomatic ? (
           <div className="mx-auto max-w-[980px] overflow-hidden rounded-md bg-zinc-900 shadow-2xl shadow-black/50">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`/mogis/${mogi.id}/table.png?v=${tableImageVersion}`}
+              src={`/mogis/${mogi.id}/table.png${tableImageVersion ? `?v=${tableImageVersion}` : ""}`}
               alt={`Hlorenzi table for the ${formatDate(mogi.playedAt, "MMM d, yyyy")} mogi`}
               className="h-auto w-full"
             />

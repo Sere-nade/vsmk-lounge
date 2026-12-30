@@ -65,11 +65,16 @@ export type TrustedMogiCreateInput = {
   tier?: string | null;
   notes?: string | null;
   penalties?: TrustedMogiPenalty[];
+  /**
+   * For an event published by the site itself: the only players it may contain. Its table image
+   * is made when someone first opens it.
+   */
+  automaticFor?: Set<string>;
 };
 
 export type TrustedMogiCreateResult =
   | { error: string }
-  | { success: true; format: MogiFormat; mogiId: string; tableImage: Uint8Array<ArrayBuffer> };
+  | { success: true; format: MogiFormat; mogiId: string; tableImage: Uint8Array<ArrayBuffer> | null };
 
 function normalizeParsedTeamsForApp(
   teams: ParsedTeam[]
@@ -217,10 +222,10 @@ export async function createTrustedMogiFromPaste(
     team.players.flatMap((player) => namesForParsedPlayer(player))
   );
   const playedAt = input.playedAt ?? new Date();
-  let tableImage: Uint8Array<ArrayBuffer>;
+  let tableImage: Uint8Array<ArrayBuffer> | null = null;
   if (input.tableImage) {
     tableImage = normalizeImageBytes(input.tableImage);
-  } else {
+  } else if (!input.automaticFor) {
     try {
       tableImage = await generateHlorenziTableImage(
         sourceText,
@@ -296,6 +301,10 @@ export async function createTrustedMogiFromPaste(
         const allPlayerIds = participantsByTeam.flatMap((team) =>
           team.map((participant) => participant.playerId)
         );
+        // Also undoes any player created above for a name that wasn't recognized
+        if (input.automaticFor && !allPlayerIds.every((id) => input.automaticFor!.has(id))) {
+          throw new Error("An automatic event can only contain known CPUs.");
+        }
         if (new Set(allPlayerIds).size !== allPlayerIds.length) {
           throw new Error("The same player can't appear more than once in a mogi.");
         }
@@ -447,6 +456,7 @@ export async function createTrustedMogiFromPaste(
                 .join("\n") || null,
             sourceText,
             tableImage,
+            isAutomatic: Boolean(input.automaticFor),
           },
         });
 

@@ -47,8 +47,9 @@ export default async function AdminMogisPage({
   const requestedPage = parsePageNumber(pageParam);
   const [totalMogis, allMogis, allMissingTableImages] = await Promise.all([
     prisma.mogi.count({ where: categoryWhere }),
-    prisma.mogi.count(),
-    prisma.mogi.count({ where: { tableImage: null } }),
+    // Automatic events get their image when someone opens them
+    prisma.mogi.count({ where: { isAutomatic: false } }),
+    prisma.mogi.count({ where: { isAutomatic: false, tableImage: null } }),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalMogis / MOGIS_PER_PAGE));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -99,6 +100,7 @@ export default async function AdminMogisPage({
                 {formatDate(mogi.playedAt, "MMM d, yyyy, h:mm a")}
               </Link>
               <span className="text-zinc-500">{mogi.season.name}</span>
+              {mogi.isAutomatic && <span className="text-zinc-500">CPU event</span>}
               <span className="font-mono text-zinc-500">
                 {mogi.format === "FFA"
                   ? `${mogi.teams.length} players`

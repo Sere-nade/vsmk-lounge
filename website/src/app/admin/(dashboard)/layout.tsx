@@ -27,12 +27,20 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
           Seasons
         </Link>
         {isOwner && (
-          <Link
-            href="/admin/accounts"
-            className="text-sm text-zinc-600 hover:underline dark:text-zinc-400"
-          >
-            Accounts
-          </Link>
+          <>
+            <Link
+              href="/admin/cpu-events"
+              className="text-sm text-zinc-600 hover:underline dark:text-zinc-400"
+            >
+              CPU events
+            </Link>
+            <Link
+              href="/admin/accounts"
+              className="text-sm text-zinc-600 hover:underline dark:text-zinc-400"
+            >
+              Accounts
+            </Link>
+          </>
         )}
         <form action={logoutAction} className="ml-auto">
           <button id="admin-logout-button" type="submit" className="text-sm text-zinc-500 hover:underline">

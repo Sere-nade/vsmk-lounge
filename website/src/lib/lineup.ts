@@ -50,8 +50,8 @@ export const MODE_ODDS: Record<MogiFormat, number> = {
 };
 
 /**
- * Real people who must never be drawn as a CPU. Players with a Discord ID are already
- * left out, so this is only for humans who don't have one set on the site.
+ * Real people who must never be drawn as a CPU. Players with a Discord ID, or ticked in
+ * Admin > CPU events, are already left out.
  */
 export const NEVER_CPU: string[] = [];
 
