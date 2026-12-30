@@ -10,13 +10,22 @@ export type MkpcPick = {
 };
 export type MkpcTracks = { list: TrackList; names: (string | null)[] };
 
-/** Which GP of which event is played, so its points come back to the right place. */
-export type MkpcGp = { event: string; gp: number; humans: string[] };
+/** What is played, so its points come back to the right place. */
+export type MkpcGp = {
+  event: string;
+  /** The first GP to play, from 0. Alone, the event goes on until its last race. */
+  gp: number;
+  humans: string[];
+  /** null in FFA and online, where the room decides the teams */
+  teams: MkpcTeams | null;
+};
+/** The tags of the teams, and the team (from 0) of each racer. */
+export type MkpcTeams = { tags: string[]; humans: number[]; picks: number[] };
 
 /** Picks for the helper that runs in MKPC (public/mkpc-helper.js), as text safe in an address. */
 export function encodePicks(
   label: string,
-  { event, gp, humans }: MkpcGp,
+  { event, gp, humans, teams }: MkpcGp,
   picks: MkpcPick[],
   settings: MkpcSettings | undefined,
   tracks: MkpcTracks
@@ -27,6 +36,7 @@ export function encodePicks(
     gp,
     humans: humans.length,
     players: humans,
+    teams: teams && [teams.tags, teams.humans, teams.picks],
     picks: picks.map((pick) => [pick.name, pick.skinId, pick.skill]),
     difficulty: settings && MKPC_DIFFICULTIES.indexOf(settings.difficulty),
     stats: settings?.stats,

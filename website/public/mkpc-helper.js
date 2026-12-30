@@ -13,6 +13,7 @@
     : "https://vsmk.up.railway.app";
   const DIFFICULTIES = ["Easy", "Medium", "Difficult", "Extreme", "Impossible"];
   const MAX_STAT = 24;
+  const MAX_TEAMS = 6;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const host = document.createElement("div");
@@ -69,13 +70,15 @@
         skill: skill >= 0.5 && skill <= 1.5 ? skill : null,
       }));
       const { difficulty, stats, tracks, players, gp } = data;
+      const humans = Number(data.humans) || 0;
       return {
         label: String(data.label ?? ""),
         event: String(data.event ?? ""),
         gp: Number.isInteger(gp) ? gp : null,
         players: Array.isArray(players) ? players.map(String) : [],
-        humans: Number(data.humans) || 0,
+        humans,
         picks,
+        teams: readTeams(data.teams, humans, picks.length),
         tracks: Array.isArray(tracks)
           ? tracks.map((track) => ({
               name: track ? String(track[0]) : null,
@@ -93,6 +96,19 @@
     } catch {
       return null;
     }
+  }
+
+  /** The tags of the teams and the team of each racer, or null for a game without teams. */
+  function readTeams(teams, humans, cpus) {
+    if (!Array.isArray(teams)) return null;
+    const [tags, ofHumans, ofPicks] = teams;
+    const valid = (list, length) =>
+      Array.isArray(list) &&
+      list.length === length &&
+      list.every((team) => Number.isInteger(team) && team >= 0 && team < tags.length);
+    if (!Array.isArray(tags) || tags.length < 2 || tags.length > MAX_TEAMS) return null;
+    if (!valid(ofHumans, humans) || !valid(ofPicks, cpus)) return null;
+    return { tags: tags.map((tag) => String(tag).slice(0, 8)), humans: ofHumans, picks: ofPicks };
   }
 
   function tierSettings({ difficulty, stats }) {
@@ -264,8 +280,10 @@
 
   new MutationObserver((changes) => {
     const renamed = named.filter((pick) => pick.character);
-    if (renamed.length === 0) return;
-    const names = new Map(renamed.map((pick) => [regularName(pick.character), pick.name]));
+    const names = new Map(renamed.map((pick) => [regularName(pick.character), withTag(pick)]));
+    // With teams, the player's own character shows their name and tag too
+    if (teams && ownTagged?.character) names.set(regularName(ownTagged.character), ownTagged.shown);
+    if (names.size === 0) return;
     const texts = [];
     for (const { addedNodes } of changes) {
       for (const node of addedNodes) {
@@ -282,6 +300,66 @@
       if (text.parentElement) text.parentElement.style.textTransform = "none";
     }
   }).observe(document.body, { childList: true, subtree: true });
+
+  // A team game uses MKPC's own team mode: colors, team points, and items that can hit teammates.
+  // MKPC would ask for the teams on its own screen, so they are set once that is over.
+  let teams = null;
+  let ownTagged = null;
+  let beforeTeams = null;
+  const taggedSkins = new Map();
+
+  const withTag = (pick) => {
+    const team = teams?.picks[named.indexOf(pick)];
+    return team === undefined ? pick.name : `${teams.tags[team]} ${pick.name}`;
+  };
+
+  // The game writes the names of skins as HTML
+  const asHtml = (text) =>
+    text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+
+  function tagSkin(id, shown) {
+    const key = Object.keys(window.customPersos).find((skin) => skin.endsWith(`-${id}`));
+    if (!key) return;
+    if (!taggedSkins.has(key)) taggedSkins.set(key, window.customPersos[key]);
+    window.customPersos[key] = { ...taggedSkins.get(key), name: asHtml(shown) };
+  }
+
+  /** Kept up to date until the race starts, in case the player goes through MKPC's own screen. */
+  function applyTeams() {
+    if (!teams) return;
+    const { tags, humans, picks } = teams;
+    window.selectedTeams = 1;
+    window.selectedNbTeams = tags.length;
+    window.selectedFriendlyFire = true;
+    window.selectedTeamOpts = tags.map((name, color) => ({ name, color }));
+    // The game lists the humans, then the CPUs from last to first
+    window.aTeams = [...humans, ...[...picks].reverse()];
+  }
+
+  function startTeams(next, players) {
+    beforeTeams = {
+      selectedTeams: 0,
+      selectedNbTeams: window.selectedNbTeams,
+      selectedFriendlyFire: window.selectedFriendlyFire,
+      selectedTeamOpts: window.selectedTeamOpts,
+    };
+    teams = next;
+    for (const pick of named) if (pick.id) tagSkin(pick.id, withTag(pick));
+    // A CPU may be using the same skin
+    if (own && players.length === 1 && !named.some((pick) => pick.id && pick.id === own.id)) {
+      ownTagged = { character: own.character, shown: `${teams.tags[teams.humans[0]]} ${players[0]}` };
+      if (own.id) tagSkin(own.id, ownTagged.shown);
+    }
+    applyTeams();
+  }
+
+  function stopTeams() {
+    if (!teams) return;
+    teams = ownTagged = null;
+    Object.assign(window, beforeTeams);
+    for (const [key, skin] of taggedSkins) window.customPersos[key] = skin;
+    taggedSkins.clear();
+  }
 
   // The points of each GP, added up from the game's results after every race. Finished GPs are
   // kept in this browser until the next event.
@@ -322,8 +400,8 @@
     if (!playing || !first || first === resultsRead) return;
     if (!first.nextElementSibling?.querySelector("small")) return;
     resultsRead = first;
-    const { races, players, gp, event, label } = playing;
-    if (races.length >= GP_RACES || (!window.isOnline && !inNamedRace())) return;
+    const { races, raceCount, players, gp, event, label } = playing;
+    if (races.length >= raceCount || (!window.isOnline && !inNamedRace())) return;
 
     const rows = [];
     for (let cell = first; cell; cell = document.getElementById(`j${rows.length}`)) {
@@ -345,13 +423,18 @@
             rows[window.aPlaces[kart] - 1].points,
           ])
     );
-    if (races.length < GP_RACES) return;
+    if (races.length % GP_RACES > 0) return;
 
     const totals = new Map();
-    for (const [name, points] of races.flat()) totals.set(name, (totals.get(name) ?? 0) + points);
+    for (const [name, points] of races.slice(-GP_RACES).flat()) {
+      totals.set(name, (totals.get(name) ?? 0) + points);
+    }
+    const latest = gp + races.length / GP_RACES - 1;
     if (saved?.event !== event) saved = { event, gps: {} };
-    saved.gps[gp] = [...totals].sort((a, b) => b[1] - a[1]);
-    Object.assign(saved, { latest: gp, label, sent: false });
+    saved.gps[latest] = [...totals].sort((a, b) => b[1] - a[1]);
+    // Without "racesLeft", the points were saved by an older version of this helper
+    const racesLeft = raceCount - races.length;
+    Object.assign(saved, { latest, label, racesLeft, sent: false });
     savePoints();
     showPoints();
     $("track").hidden = true;
@@ -363,7 +446,9 @@
   function showPoints() {
     $("over").textContent = saved.sent
       ? "Points sent to the Lineup page."
-      : `${saved.label} is over. Send its points to the Lineup page.`;
+      : saved.racesLeft > 0
+        ? `GP ${saved.latest + 1} is over. You can send its points now, or send everything after the last race.`
+        : `${saved.label} is over. Send its points to the Lineup page.`;
     $("send").textContent = saved.sent ? "Send again" : "Send points";
     $("points").hidden = false;
   }
@@ -448,13 +533,158 @@
     return cpuFirst ? most * Math.min(1, ahead / 3) : 0;
   }
 
+  // A CPU's good and bad luck even out over each GP, so none of them is lucky for a whole event
+  const lucks = new Map();
+
+  function raceLuck(id) {
+    if (!lucks.get(id)?.length) {
+      const rolls = Array.from(
+        { length: GP_RACES },
+        () => 2 * RACE_LUCK * (Math.random() + Math.random() + Math.random() - 1.5)
+      );
+      const average = rolls.reduce((sum, roll) => sum + roll, 0) / GP_RACES;
+      // Taking the average away also makes each roll smaller, so make up for that
+      const scale = Math.sqrt(GP_RACES / (GP_RACES - 1));
+      lucks.set(id, rolls.map((roll) => (roll - average) * scale));
+    }
+    return lucks.get(id).pop();
+  }
+
+  // In team races the CPUs look before they use an item. MKPC lets them throw at random, teammates
+  // included. Here they keep the item, which also protects them, while a teammate is in the way
+  // or while there's no rival to hit. Items already on the track can still hit anyone.
+  const karts = new Map();
+  const LONGEST_WAIT = 60; // about 4 seconds with nobody to hit
+  const LONGEST_MATE_WAIT = 225; // about 15 seconds with a teammate in the way
+  const HOLDABLE = /^(carapace|carapacerouge|banane|fauxobjet|poison|bobomb)(X3)?$/;
+
+  /** The closest kart in front of this one, or behind it. */
+  function closest(kart, behind, reach, width, matesOnly = false) {
+    let found = null;
+    for (const other of karts.values()) {
+      if (other === kart || other.loose || (matesOnly && other.team !== kart.team)) continue;
+      const x = other.x - kart.x;
+      const y = other.y - kart.y;
+      const distance = Math.hypot(x, y);
+      if (distance > reach) continue;
+      const turn = (Math.atan2(x, y) * 180) / Math.PI - kart.rotation + (behind ? 180 : 0);
+      if (Math.abs(((((turn + 180) % 360) + 360) % 360) - 180) > width) continue;
+      reach = distance;
+      found = other;
+    }
+    return found;
+  }
+
+  /** Whether the CPU should keep its item for now. */
+  function keepsItem(kart, waited) {
+    const isMate = (other) => Boolean(other) && other.team === kart.team;
+    const byPlace = (place) => [...karts.values()].find((other) => other.place === place);
+    const held = kart.using[0]?.type;
+    if (waited > LONGEST_MATE_WAIT) return false;
+    if (!held) {
+      // Blue shells go for the first kart, and boomerangs hit on the way back too
+      if (kart.arme === "carapacebleue") return isMate(byPlace(1));
+      const near = kart.arme === "boomerang" ? 130 : /X3$/.test(kart.arme) ? 50 : 0;
+      const mateNear = [...karts.values()].some(
+        (other) =>
+          other !== kart && isMate(other) && Math.hypot(other.x - kart.x, other.y - kart.y) < near
+      );
+      // A teammate right behind would drive into the item
+      return mateNear || (HOLDABLE.test(kart.arme) && Boolean(closest(kart, true, 100, 50, true)));
+    }
+    const human = karts.get(0);
+    let targets;
+    switch (held) {
+      case "carapace-rouge":
+        // Follows the road to the next kart
+        targets = [closest(kart, false, 220, 60)];
+        if (isMate(byPlace(kart.place - 1)) || closest(kart, false, 70, 60, true)) return true;
+        break;
+      case "bobomb":
+        // The blast is wide
+        if (closest(kart, false, 120, 60, true) || closest(kart, true, 60, 60, true)) return true;
+        targets = [closest(kart, false, 160, 20)];
+        break;
+      case "carapace":
+        if (closest(kart, false, 90, 35, true)) return true;
+        targets = [closest(kart, false, 160, 20)];
+        break;
+      case "banane":
+      case "fauxobjet":
+      case "poison":
+        targets = [closest(kart, true, 160, 40)];
+        // MKPC may also throw these in front when the player is ahead
+        if (kart.place > human.place && isMate(closest(kart, false, 120, 25))) return true;
+        break;
+      default:
+        return false;
+    }
+    // MKPC may also throw shells behind when the player is behind
+    if (held.startsWith("carapace") && kart.place < human.place) {
+      targets.push(closest(kart, true, 160, 20));
+    }
+    if (targets.some(isMate)) return true;
+    return !targets.some(Boolean) && waited < LONGEST_WAIT;
+  }
+
+  function giveItemSense(kart) {
+    let { roulette, roulette2, tourne } = kart;
+    let step = 0;
+    let waited = 0;
+    let item = "";
+    // Before a CPU uses an item, the game checks its roulette, its spin and its cannon in a row.
+    // Saying it's in a cannon at that moment makes it wait.
+    Object.defineProperties(kart, {
+      roulette: {
+        enumerable: true,
+        configurable: true,
+        get: () => ((step = 1), roulette),
+        set: (value) => (roulette = value),
+      },
+      roulette2: {
+        enumerable: true,
+        configurable: true,
+        get: () => ((step = 0), roulette2),
+        set: (value) => (roulette2 = value),
+      },
+      tourne: {
+        enumerable: true,
+        configurable: true,
+        get: () => ((step = step === 1 ? 2 : 0), tourne),
+        set: (value) => (tourne = value),
+      },
+    });
+    Object.setPrototypeOf(kart, {
+      get cannon() {
+        const asked = step === 2;
+        step = 0;
+        if (!asked) return undefined;
+        try {
+          const current = `${kart.arme} ${kart.using.length}`;
+          waited = current === item ? waited + 1 : 0;
+          item = current;
+          return keepsItem(kart, waited) || undefined;
+        } catch {
+          return undefined;
+        }
+      },
+      set cannon(value) {
+        Object.defineProperty(kart, "cannon", {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      },
+    });
+  }
+
   function giveSkill(kart) {
     const humans = window.aPlaces.length - named.length;
     // The game lists the humans, then the CPUs from last to first
     const skill = kart.cpu && named[named.length - 1 - (kart.id - humans)]?.skill;
     if (!skill || window.isOnline || !inNamedRace()) return;
-    const luck = 2 * RACE_LUCK * (Math.random() + Math.random() + Math.random() - 1.5);
-    const speed = skill * (1 + luck);
+    const speed = skill * (1 + raceLuck(kart.id));
     let { maxspeed, difficulty } = kart;
     const most = difficulty === IMPOSSIBLE ? IMPOSSIBLE_CATCH_UP : CATCH_UP;
     cpuKarts.set(kart.id, kart);
@@ -479,24 +709,33 @@
     skillsUsed = true;
   }
 
-  // The game keeps its karts to itself, but it sets this property on every CPU when a race starts
-  const KART_PROPERTY = "distToFirstCache";
-  Object.defineProperty(Object.prototype, KART_PROPERTY, {
-    configurable: true,
-    get: () => undefined,
-    set(value) {
-      Object.defineProperty(this, KART_PROPERTY, {
-        value,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-      try {
-        giveSkill(this);
-      } catch {
-        // The race goes on with the game's own skill
-      }
-    },
+  /** The game keeps its karts to itself, but it sets some properties on them when a race starts. */
+  function onKart(property, found) {
+    Object.defineProperty(Object.prototype, property, {
+      configurable: true,
+      get: () => undefined,
+      set(value) {
+        Object.defineProperty(this, property, {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+        try {
+          found(this);
+        } catch {
+          // The race goes on with the game's own CPUs
+        }
+      },
+    });
+  }
+
+  onKart("distToFirstCache", giveSkill);
+  onKart("initialPlace", (kart) => {
+    if (!teams || window.isOnline || !inNamedRace()) return;
+    if (karts.has(kart.id)) karts.clear();
+    karts.set(kart.id, kart);
+    if (kart.cpu) giveItemSense(kart);
   });
 
   /** An unlocked regular character nobody has taken yet, the same one for a name if possible. */
@@ -623,11 +862,17 @@
   }
 
   async function pickAll() {
-    const { picks, humans, difficulty, stats } = lineup;
+    const { picks, humans, difficulty, stats, players } = lineup;
     resetStats();
+    stopTeams();
     // Online, the room decides the difficulty and the other players see your stats
     const offline = !window.isOnline;
     if (offline && difficulty !== null) window.selectedDifficulty = difficulty;
+    // MKPC's own team choice doesn't know the lineup's teams
+    if (offline) {
+      window.selectedTeams = 0;
+      if (window.fInfos) window.fInfos.teams = 0;
+    }
     if (!screen() && !choosingOwnCharacter() && !openChoice(picks.length + Math.max(1, humans))) {
       throw new Error("Open VS and choose the number of players first, then click again.");
     }
@@ -656,6 +901,7 @@
     named = picks;
     skillsUsed = false;
     cpuKarts.clear();
+    lucks.clear();
     for (const pick of picks) pick.character = null;
     while (now) {
       const { cpu } = now;
@@ -698,6 +944,7 @@
       if (loadedSkins.has(key)) window.customPersos[key] ??= loadedSkins.get(key);
     }
     if (offline && stats) setStats(stats);
+    if (offline && lineup.teams) startTeams(lineup.teams, players);
     return offline ? tierSettings(lineup) : "";
   }
 
@@ -727,6 +974,7 @@
     if (!guide || running) return;
     if (document.querySelector('[id^="perso-selector-"]')) {
       guide = null;
+      stopTeams();
       $("track").hidden = true;
       showPickButtons(true);
       return;
@@ -738,7 +986,7 @@
     const now = cups.length > 0 ? "cup" : maps.length > 0 ? "track" : null;
     if (!now) {
       // The race is starting
-      if (guide.screen) host.hidden = $("track").hidden = true;
+      if (guide.screen) host.hidden = $("track").hidden = $("points").hidden = true;
       guide.screen = null;
       return;
     }
@@ -752,6 +1000,7 @@
       }
     }
     guide.screen = now;
+    applyTeams();
 
     // The game's own count starts again when a race is restarted
     const played = playing && !window.isOnline ? playing.races.length : window.iRaceCount;
@@ -761,14 +1010,14 @@
     for (const cup of cups) outline(cup, place >= 0 && Number(cup.alt) === Math.floor(place / 4));
     for (const map of maps) outline(map, map.ref === place + 1);
 
-    let next = `Race ${race + 1}: ${track?.name ?? "no track yet"}`;
+    let next = `Race ${guide.first + race + 1}: ${track?.name ?? "no track yet"}`;
     let hint =
       window.page === "MK"
         ? 'Pick it on the Lineup page, then click "Open in MKPC" again.'
         : "Pick it on the Lineup page, copy the picks there and paste them here.";
     if (race >= guide.tracks.length) {
-      next = "This GP is over";
-      hint = "Send the points, then open the next GP from the Lineup page.";
+      next = `${guide.label} is over`;
+      hint = "Send the points to the Lineup page.";
     } else if (track.name === VOTE) {
       hint = "Pick the track you voted for.";
     } else if (track.name && place < 0) {
@@ -813,12 +1062,16 @@
           `Done! ${lineup.picks.length} CPUs picked.`,
           ...(own && lineup.humans <= 1 ? [`You: ${own.name}`] : []),
           ...(settings ? [settings] : []),
+          ...(teams ? [`Teams: ${teams.tags.join(", ")}`] : []),
           ...renamed.map((pick) => `${pick.name} is ${capitalize(regularName(pick.character))}`),
         ].join("\n")
       );
       const { label, tracks, event, gp, players } = lineup;
-      if (gp !== null) playing = { label, event, gp, players, races: [] };
-      if (tracks.length > 0) guide = { label, tracks, shift: 0, screen: null };
+      // Alone, all the races are played in a row. Online, one GP at a time.
+      const raceCount = Math.max(GP_RACES, tracks.length);
+      if (gp !== null) playing = { label, event, gp, players, raceCount, races: [] };
+      const first = window.isOnline ? 0 : (gp ?? 0) * GP_RACES;
+      if (tracks.length > 0) guide = { label, tracks, first, shift: 0, screen: null };
       setTimeout(() => !running && !guide?.screen && (host.hidden = true), renamed.length > 0 ? 8000 : 4000);
     } catch (error) {
       say(error.message);

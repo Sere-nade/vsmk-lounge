@@ -13,6 +13,7 @@ export function Standings({
       {teams.map((team) => (
         <li key={team.players[0].name} className="flex gap-3 border-b border-[#454d55] py-1.5">
           <span className="w-6 shrink-0 text-right text-zinc-400">{team.rank}</span>
+          {team.tag && <span className="w-10 shrink-0 font-semibold">{team.tag}</span>}
           <ul className="min-w-0 flex-1">
             {team.players.map((player) => (
               <li key={player.name} className="flex gap-3">
