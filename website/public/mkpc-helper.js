@@ -430,6 +430,24 @@
   let skillsUsed = false;
   let difficultyReads = 0;
 
+  // The tiers were set up with MKPC's own speeds, where the CPUs caught up with the first one.
+  // Here they catch up too, but the first CPU gets nothing, so it can't run away. The boost
+  // grows from the 2nd to the 4th CPU, and there's none while a human is in front.
+  const CATCH_UP = 0.05;
+  const IMPOSSIBLE = 6;
+  const IMPOSSIBLE_CATCH_UP = 0.065;
+  const cpuKarts = new Map();
+
+  function catchUp(kart, most) {
+    let ahead = 0;
+    let cpuFirst = false;
+    for (const { place } of cpuKarts.values()) {
+      if (place === 1) cpuFirst = true;
+      if (place < kart.place) ahead++;
+    }
+    return cpuFirst ? most * Math.min(1, ahead / 3) : 0;
+  }
+
   function giveSkill(kart) {
     const humans = window.aPlaces.length - named.length;
     // The game lists the humans, then the CPUs from last to first
@@ -438,13 +456,17 @@
     const luck = 2 * RACE_LUCK * (Math.random() + Math.random() + Math.random() - 1.5);
     const speed = skill * (1 + luck);
     let { maxspeed, difficulty } = kart;
+    const most = difficulty === IMPOSSIBLE ? IMPOSSIBLE_CATCH_UP : CATCH_UP;
+    cpuKarts.set(kart.id, kart);
     Object.defineProperties(kart, {
       // The game copies its own speed for the CPU here. Mushrooms and rails set other values.
       maxspeed: {
         enumerable: true,
         configurable: true,
         get: () => maxspeed,
-        set: (value) => (maxspeed = value === kart.maxspeed0 ? value * speed : value),
+        set: (value) => {
+          maxspeed = value === kart.maxspeed0 ? value * speed * (1 + catchUp(kart, most)) : value;
+        },
       },
       // The picking order only counts between CPUs of exactly the same difficulty
       difficulty: {
@@ -633,6 +655,7 @@
 
     named = picks;
     skillsUsed = false;
+    cpuKarts.clear();
     for (const pick of picks) pick.character = null;
     while (now) {
       const { cpu } = now;
