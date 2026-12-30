@@ -120,3 +120,8 @@ export function getRankForMmr(mmr: number, tiers: RankTier[] = DEFAULT_RANK_TIER
 export function getRankIndex(name: string, tiers: RankTier[] = DEFAULT_RANK_TIERS): number {
   return normalizeRankTiers(tiers).findIndex((t) => t.name === name);
 }
+
+/** A rank's color, lightened so that the dark ones stay readable as text. */
+export function rankTextColor(color: string): string {
+  return `color-mix(in srgb, ${color} 72%, white)`;
+}

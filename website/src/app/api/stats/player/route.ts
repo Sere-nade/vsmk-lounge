@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { computeSeasonDataForAllPlayers, computeSeasonDataForPlayer } from "@/lib/player-stats";
+import { leaderboardPosition } from "@/lib/leaderboard-position";
 import { competitionRanks } from "@/lib/ranking";
 import { getRankForMmr } from "@/lib/ranks";
 import { getSeasonRankTiers } from "@/lib/season-rank-tiers";
@@ -119,11 +120,8 @@ export async function GET(request: NextRequest) {
     ]);
 
   const isPlacedOnLeaderboard = allSeasonData.has(player.id);
-  const higherCount = isPlacedOnLeaderboard
-    ? [...allSeasonData.values()].filter((data) => data.mmr > seasonData.mmr).length
-    : 0;
   const totalActive = allSeasonData.size;
-  const rankPosition = isPlacedOnLeaderboard ? higherCount + 1 : null;
+  const rankPosition = await leaderboardPosition(player, allSeasonData);
   const percentile =
     rankPosition != null && totalActive > 0
       ? Math.round(((totalActive - rankPosition) / totalActive) * 100)

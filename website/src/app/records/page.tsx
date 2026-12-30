@@ -161,21 +161,21 @@ export default async function RecordsPage({
         <div className="space-y-8">
           {recordsByFormat.map((group) => (
             <section key={group.format} className="space-y-3">
-            <h2 className="text-xl font-medium">
+            <h2 className="lounge-display text-xl">
                 {SEASON_CATEGORY_CODES[category]} {MOGI_FORMAT_LABELS[group.format]}
               </h2>
 
-            <div className="overflow-x-auto rounded border border-[#454d55]">
-              <table className="lounge-table min-w-[850px] text-left text-sm">
+            <div className="overflow-x-auto rounded-lg">
+              <table className="lounge-table min-w-[850px]">
                   <thead>
-                <tr className="text-center">
-                      <th className="px-3 py-2 text-left font-normal">Tier</th>
-                      <th className="px-3 py-2 font-normal">Record</th>
-                      <th className="px-3 py-2 text-left font-normal">
+                <tr>
+                      <th>Tier</th>
+                      <th>Record</th>
+                      <th>
                         {group.format === "FFA" ? "Player" : "Team"}
                       </th>
-                      <th className="px-3 py-2 text-left font-normal">Season</th>
-                      <th className="px-3 py-2 text-left font-normal">Date</th>
+                      <th>Season</th>
+                      <th>Date</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -183,12 +183,6 @@ export default async function RecordsPage({
                       record.holders.map((holder, holderIndex) => (
                         <tr
                           key={`${record.key}:${holder.teamId}`}
-                          className="border-t border-[#444]"
-                          style={
-                            holderIndex > 0
-                              ? { backgroundColor: "rgba(55,55,55,0.45)" }
-                              : undefined
-                          }
                         >
                           {holderIndex === 0 && (
                             <>
@@ -207,7 +201,7 @@ export default async function RecordsPage({
                             </>
                           )}
                           <td className="px-3 py-2">
-                            <Link href={`/mogis/${holder.mogiId}`} className="!text-[#00a5d8]">
+                            <Link href={`/mogis/${holder.mogiId}`}>
                               {teamLabel(holder.players)}
                             </Link>
                           </td>

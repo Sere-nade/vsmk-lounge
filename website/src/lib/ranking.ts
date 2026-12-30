@@ -29,3 +29,11 @@ export function rankIcon(rank: number): string | null {
   if (rank === 3) return "\u{1F949}"; // bronze medal
   return null;
 }
+
+/** Leaderboard order: highest MMR first, then by name so that equal players keep one order. */
+export function compareByMmr(
+  a: { mmr: number; name: string },
+  b: { mmr: number; name: string }
+): number {
+  return b.mmr - a.mmr || a.name.localeCompare(b.name, "en");
+}

@@ -76,13 +76,15 @@ export default async function LeaderboardPage({
   return (
     <div>
       <h1 className="lounge-heading mb-4">Leaderboard</h1>
-      <SeasonCategoryTabs basePath="/leaderboard" currentCategory={category} />
-      <SeasonSelector
-        seasons={categorySeasons}
-        currentSeasonId={selectedSeason.id}
-        basePath="/leaderboard"
-        extraQuery={{ category: categoryQuery }}
-      />
+      <div className="lounge-selectors mb-5">
+        <SeasonCategoryTabs basePath="/leaderboard" currentCategory={category} />
+        <SeasonSelector
+          seasons={categorySeasons}
+          currentSeasonId={selectedSeason.id}
+          basePath="/leaderboard"
+          extraQuery={{ category: categoryQuery }}
+        />
+      </div>
       <LeaderboardTable
         players={rows}
         rankTiers={rankTiers}

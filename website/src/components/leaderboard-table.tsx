@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { getRankForMmr, type RankTier } from "@/lib/ranks";
+import { compareByMmr } from "@/lib/ranking";
+import { getRankForMmr, rankTextColor, type RankTier } from "@/lib/ranks";
 import { CountryFlag } from "@/components/country-flag";
 import { playerProfileHref } from "@/lib/player-urls";
 
@@ -24,6 +25,28 @@ export type LeaderboardPlayer = {
 type SortKey = "mmr" | "peakMmr" | "name" | "mogis" | "winPct" | "last10" | "avgScore" | "avgScoreLast10";
 
 const PAGE_SIZE = 50;
+
+const COLUMNS: { key: SortKey | null; label: string; detail?: string; left?: boolean }[] = [
+  { key: null, label: "Rank" },
+  { key: "name", label: "Player", left: true },
+  { key: "mmr", label: "MMR" },
+  { key: "peakMmr", label: "Peak MMR" },
+  { key: "winPct", label: "Win %" },
+  { key: "last10", label: "W - L", detail: "last 10" },
+  { key: "avgScore", label: "Avg score" },
+  { key: "avgScoreLast10", label: "Avg score", detail: "last 10" },
+  { key: null, label: "Partner avg" },
+  { key: "mogis", label: "Events" },
+];
+
+const PODIUM_COLORS = ["#ffd700", "#d5dbe1", "#e0975a"];
+const GOOD = "text-[#a6e05a]";
+const BAD = "text-[#f0896b]";
+
+function balanceColor(balance: number): string {
+  if (balance === 0) return "";
+  return balance > 0 ? GOOD : BAD;
+}
 
 function fmt(n: number | null, digits = 1): string {
   return n === null ? "-" : n.toFixed(digits);
@@ -54,6 +77,7 @@ export function LeaderboardTable({
   const [maxMmr, setMaxMmr] = useState("");
   const [minEvents, setMinEvents] = useState("");
   const [maxEvents, setMaxEvents] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const normalizedSearch = search.trim().toLowerCase();
   const minimumMmr = parseFilterNumber(minMmr);
@@ -96,13 +120,14 @@ export function LeaderboardTable({
   });
 
   const realRankByPlayerId = new Map(
-    [...players]
-      .sort((a, b) => b.mmr - a.mmr || a.name.localeCompare(b.name))
-      .map((player, index) => [player.id, index + 1])
+    [...players].sort(compareByMmr).map((player, index) => [player.id, index + 1])
   );
 
-  const sorted = [...filteredPlayers].sort((a, b) => {
-    if (sortKey === "mmr") return compareNumbers(a.mmr, b.mmr);
+  const realRank = (player: LeaderboardPlayer) => realRankByPlayerId.get(player.id) ?? 0;
+
+  function compareBySortKey(a: LeaderboardPlayer, b: LeaderboardPlayer): number {
+    // The best rank is the lowest number
+    if (sortKey === "mmr") return compareNumbers(-realRank(a), -realRank(b));
     if (sortKey === "peakMmr") return compareNumbers(a.peakMmr, b.peakMmr);
     if (sortKey === "mogis") return compareNumbers(a.mogiCount, b.mogiCount);
     if (sortKey === "winPct") return compareNumbers(a.winPercentage, b.winPercentage);
@@ -120,9 +145,13 @@ export function LeaderboardTable({
       return compareNullableNumbers(a.averageScoreLast10, b.averageScoreLast10);
     }
 
-    const nameDiff = a.name.localeCompare(b.name);
+    const nameDiff = a.name.localeCompare(b.name, "en");
     return sortDir === "asc" ? nameDiff : -nameDiff;
-  });
+  }
+
+  const sorted = [...filteredPlayers].sort(
+    (a, b) => compareBySortKey(a, b) || realRank(a) - realRank(b)
+  );
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const page = Math.min(currentPage, totalPages);
@@ -136,9 +165,18 @@ export function LeaderboardTable({
     setCurrentPage(Math.min(Math.max(nextPage, 1), totalPages));
   }
 
-  const headerClass = "cursor-pointer select-none hover:bg-[#1b6ec2]";
   const pageButtonClass =
-    "rounded border border-[#6c757d] px-2.5 py-1 text-sm text-white disabled:cursor-not-allowed disabled:opacity-40";
+    "lounge-display min-h-9 min-w-9 rounded-md px-2.5 text-white disabled:cursor-not-allowed disabled:opacity-40";
+  const activeFilters = [country, minMmr, maxMmr, minEvents, maxEvents].filter(Boolean).length;
+
+  function clearFilters() {
+    setCountry("");
+    setMinMmr("");
+    setMaxMmr("");
+    setMinEvents("");
+    setMaxEvents("");
+    setCurrentPage(1);
+  }
 
   function renderPaginationControls() {
     if (totalPages <= 1) return null;
@@ -149,7 +187,7 @@ export function LeaderboardTable({
           type="button"
           onClick={() => goToPage(page - 1)}
           disabled={page === 1}
-          className={pageButtonClass}
+          className={`${pageButtonClass} bg-[#25282d] enabled:hover:bg-[#363b42]`}
         >
           Prev
         </button>
@@ -159,7 +197,7 @@ export function LeaderboardTable({
             type="button"
             onClick={() => goToPage(pageNumber)}
             className={`${pageButtonClass} ${
-              pageNumber === page ? "bg-[#1b6ec2]" : "bg-[#343a40] hover:bg-[#1b6ec2]"
+              pageNumber === page ? "bg-[#1b6ec2]" : "bg-[#25282d] hover:bg-[#363b42]"
             }`}
             aria-current={pageNumber === page ? "page" : undefined}
           >
@@ -170,7 +208,7 @@ export function LeaderboardTable({
           type="button"
           onClick={() => goToPage(page + 1)}
           disabled={page === totalPages}
-          className={pageButtonClass}
+          className={`${pageButtonClass} bg-[#25282d] enabled:hover:bg-[#363b42]`}
         >
           Next
         </button>
@@ -179,209 +217,234 @@ export function LeaderboardTable({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="lounge-panel grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="block text-sm">
-          <span className="text-zinc-300">Name</span>
-          <input
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="Player name"
-            className="lounge-input mt-1"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-zinc-300">Country</span>
-          <select
-            value={country}
-            onChange={(event) => {
-              setCountry(event.target.value);
-              setCurrentPage(1);
-            }}
-            className="lounge-input mt-1"
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          aria-label="Find a player"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setCurrentPage(1);
+          }}
+          placeholder="Find a player"
+          className="lounge-input min-w-0 flex-1 sm:max-w-sm"
+        />
+        <button
+          type="button"
+          aria-expanded={showFilters}
+          onClick={() => setShowFilters(!showFilters)}
+          className="lounge-display min-h-11 rounded-md bg-[#25282d] px-4 hover:bg-[#363b42]"
+        >
+          Filters{activeFilters > 0 && ` (${activeFilters})`}
+        </button>
+        {activeFilters > 0 && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="lounge-display min-h-11 text-[#58a6ff] hover:underline"
           >
-            <option value="">All countries</option>
-            {countries.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="text-zinc-300">Min MMR</span>
-          <input
-            type="number"
-            value={minMmr}
-            onChange={(event) => {
-              setMinMmr(event.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="No minimum"
-            className="lounge-input mt-1"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-zinc-300">Max MMR</span>
-          <input
-            type="number"
-            value={maxMmr}
-            onChange={(event) => {
-              setMaxMmr(event.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="No maximum"
-            className="lounge-input mt-1"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-zinc-300">Min Events</span>
-          <input
-            type="number"
-            min="0"
-            value={minEvents}
-            onChange={(event) => {
-              setMinEvents(event.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="No minimum"
-            className="lounge-input mt-1"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-zinc-300">Max Events</span>
-          <input
-            type="number"
-            min="0"
-            value={maxEvents}
-            onChange={(event) => {
-              setMaxEvents(event.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="No maximum"
-            className="lounge-input mt-1"
-          />
-        </label>
-        <label className="block text-sm sm:col-span-2 lg:col-span-2">
-          <span className="text-zinc-300">Sort By</span>
-          <select
-            value={sortKey}
-            onChange={(event) => {
-              const nextSort = event.target.value as SortKey;
-              setSortKey(nextSort);
-              setSortDir(nextSort === "name" ? "asc" : "desc");
-              setCurrentPage(1);
-            }}
-            className="lounge-input mt-1"
-          >
-            <option value="mmr">MMR</option>
-            <option value="peakMmr">Peak MMR</option>
-            <option value="name">Name</option>
-            <option value="mogis">Events Played</option>
-            <option value="avgScore">Average Score</option>
-            <option value="winPct">Win Rate</option>
-            <option value="last10">W-L Last 10</option>
-            <option value="avgScoreLast10">Average Score Last 10</option>
-          </select>
-        </label>
+            Clear
+          </button>
+        )}
+        <p className="w-full text-sm text-[#a1a7b0] sm:ml-auto sm:w-auto">
+          {sorted.length === 0 ? "0" : `${showingStart}-${showingEnd} of ${sorted.length}`} players
+        </p>
       </div>
 
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm text-zinc-500">
-            Showing {showingStart}-{showingEnd} / {sorted.length} players
-            {sorted.length !== players.length && ` (${players.length} total)`}
-          </p>
+      {showFilters && (
+        <div className="lounge-panel grid grid-cols-2 gap-3 p-4 lg:grid-cols-6">
+          <label className="block text-sm">
+            <span className="text-zinc-300">Country</span>
+            <select
+              value={country}
+              onChange={(event) => {
+                setCountry(event.target.value);
+                setCurrentPage(1);
+              }}
+              className="lounge-input mt-1"
+            >
+              <option value="">All countries</option>
+              {countries.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="text-zinc-300">Min MMR</span>
+            <input
+              type="number"
+              value={minMmr}
+              onChange={(event) => {
+                setMinMmr(event.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="No minimum"
+              className="lounge-input mt-1"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-zinc-300">Max MMR</span>
+            <input
+              type="number"
+              value={maxMmr}
+              onChange={(event) => {
+                setMaxMmr(event.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="No maximum"
+              className="lounge-input mt-1"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-zinc-300">Min Events</span>
+            <input
+              type="number"
+              min="0"
+              value={minEvents}
+              onChange={(event) => {
+                setMinEvents(event.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="No minimum"
+              className="lounge-input mt-1"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-zinc-300">Max Events</span>
+            <input
+              type="number"
+              min="0"
+              value={maxEvents}
+              onChange={(event) => {
+                setMaxEvents(event.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="No maximum"
+              className="lounge-input mt-1"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-zinc-300">Sort By</span>
+            <select
+              value={sortKey}
+              onChange={(event) => {
+                const nextSort = event.target.value as SortKey;
+                setSortKey(nextSort);
+                setSortDir(nextSort === "name" ? "asc" : "desc");
+                setCurrentPage(1);
+              }}
+              className="lounge-input mt-1"
+            >
+              <option value="mmr">MMR</option>
+              <option value="peakMmr">Peak MMR</option>
+              <option value="name">Name</option>
+              <option value="mogis">Events Played</option>
+              <option value="avgScore">Average Score</option>
+              <option value="winPct">Win Rate</option>
+              <option value="last10">W-L Last 10</option>
+              <option value="avgScoreLast10">Average Score Last 10</option>
+            </select>
+          </label>
         </div>
-        {renderPaginationControls()}
-      </div>
+      )}
 
-      <div className="overflow-x-auto rounded border border-[#454d55]">
-        <table className="lounge-table min-w-[1200px] text-center">
-        <thead>
-          <tr>
-            <th>Rank</th>
-            <th className="w-10" aria-label="Country"></th>
-            <th className={`text-left ${headerClass}`} onClick={() => toggleSort("name")}>
-              Player
-            </th>
-            <th className={headerClass} onClick={() => toggleSort("mmr")}>
-              MMR
-            </th>
-            <th className={headerClass} onClick={() => toggleSort("peakMmr")}>
-              Peak MMR
-            </th>
-            <th className={headerClass} onClick={() => toggleSort("winPct")}>
-              Win %
-            </th>
-            <th className={headerClass} onClick={() => toggleSort("last10")}>
-              W - L
-              <br />
-              <span className="text-xs">Last 10</span>
-            </th>
-            <th className={headerClass} onClick={() => toggleSort("avgScore")}>
-              Avg Score
-              <br />
-              <span className="text-xs">Overall</span>
-            </th>
-            <th className={headerClass} onClick={() => toggleSort("avgScoreLast10")}>
-              Avg Score
-              <br />
-              <span className="text-xs">Last 10</span>
-            </th>
-            <th>Partner Avg</th>
-            <th className={headerClass} onClick={() => toggleSort("mogis")}>
-              Mogis
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {pageRows.map((p, i) => {
-            const rowNumber = pageStart + i + 1;
-            const playerRank = realRankByPlayerId.get(p.id) ?? rowNumber;
-            return (
-              <tr
-                key={p.id}
-              >
-                <td className="text-zinc-300">{playerRank}</td>
-                <td>
-                  <CountryFlag countryCode={p.countryCode} />
-                </td>
-                <td className="text-left">
-                  <Link href={playerProfileHref(p, seasonParam, categoryParam)}>
-                    {p.name}
-                  </Link>
-                </td>
-                <td style={{ color: getRankForMmr(p.mmr, rankTiers).color }}>
-                  {p.mmr}
-                </td>
-                <td
-                  style={{ color: getRankForMmr(p.peakMmr, rankTiers).color }}
-                >
-                  {p.peakMmr}
-                </td>
-                <td className="text-[#b0f442]">{fmt(p.winPercentage)}</td>
-                <td>
-                  {p.last10Wins}-{p.last10Losses}
-                </td>
-                <td>{fmt(p.averageScore)}</td>
-                <td>{fmt(p.averageScoreLast10)}</td>
-                <td>{fmt(p.partnerAverageScore)}</td>
-                <td className="text-zinc-300">{p.mogiCount}</td>
-              </tr>
-            );
-          })}
-          {sorted.length === 0 && (
+      <div className="overflow-x-auto rounded-lg">
+        <table className="lounge-table min-w-[960px]">
+          <thead>
             <tr>
-              <td colSpan={11} className="py-6 text-center text-zinc-500">
-                {normalizedSearch ? "No players match that search." : "No players yet."}
-              </td>
+              {COLUMNS.map(({ key, label, detail, left }) => (
+                <th
+                  key={`${label}${detail ?? ""}`}
+                  scope="col"
+                  className={left ? "text-left" : undefined}
+                  aria-sort={
+                    key !== null && key === sortKey
+                      ? sortDir === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : undefined
+                  }
+                >
+                  {key === null ? (
+                    label
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(key)}
+                      className={`cursor-pointer hover:text-white ${key === sortKey ? "text-white" : ""}`}
+                    >
+                      {label}
+                      {detail && <span className="ml-1 text-sm opacity-75">{detail}</span>}
+                      {key === sortKey && (
+                        <span aria-hidden="true" className="ml-1 text-xs">
+                          {sortDir === "asc" ? "▲" : "▼"}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                </th>
+              ))}
             </tr>
-          )}
-        </tbody>
+          </thead>
+          <tbody>
+            {pageRows.map((p) => {
+              const playerRank = realRank(p);
+              const tier = getRankForMmr(p.mmr, rankTiers);
+              const hasPlayed = p.mogiCount > 0;
+              return (
+                <tr key={p.id}>
+                  <td style={{ color: PODIUM_COLORS[playerRank - 1] }}>{playerRank}</td>
+                  <td className="text-left">
+                    <span className="flex items-center gap-2">
+                      <CountryFlag countryCode={p.countryCode} />
+                      <Link href={playerProfileHref(p, seasonParam, categoryParam)}>{p.name}</Link>
+                    </span>
+                  </td>
+                  <td style={{ color: rankTextColor(tier.color) }}>
+                    <span className="inline-flex items-center gap-2 align-middle">
+                      {tier.icon && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={tier.icon}
+                          alt={tier.name}
+                          title={tier.name}
+                          width={22}
+                          height={22}
+                          className="h-[22px] w-[22px] object-contain"
+                        />
+                      )}
+                      {p.mmr}
+                    </span>
+                  </td>
+                  <td
+                    style={{ color: rankTextColor(getRankForMmr(p.peakMmr, rankTiers).color) }}
+                  >
+                    {p.peakMmr}
+                  </td>
+                  <td className={hasPlayed ? balanceColor(p.winPercentage - 50) : ""}>
+                    {hasPlayed ? fmt(p.winPercentage) : "-"}
+                  </td>
+                  <td className={balanceColor(p.last10Wins - p.last10Losses)}>
+                    {hasPlayed ? `${p.last10Wins}-${p.last10Losses}` : "-"}
+                  </td>
+                  <td>{fmt(p.averageScore)}</td>
+                  <td>{fmt(p.averageScoreLast10)}</td>
+                  <td>{fmt(p.partnerAverageScore)}</td>
+                  <td>{p.mogiCount}</td>
+                </tr>
+              );
+            })}
+            {sorted.length === 0 && (
+              <tr>
+                <td colSpan={COLUMNS.length} className="py-6 text-center text-zinc-400">
+                  {players.length > 0 ? "No players match your search." : "No players yet."}
+                </td>
+              </tr>
+            )}
+          </tbody>
         </table>
       </div>
 
