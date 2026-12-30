@@ -5,7 +5,7 @@ import { MKPC_URL } from "@/lib/mkpc-skins";
 export type MkpcPick = {
   name: string;
   skinId: number | null;
-  /** Speed compared to the tier's normal speed, or null to let the picking order decide */
+  /** Speed compared to the other CPUs, or null to let the picking order decide */
   skill: number | null;
 };
 export type MkpcTracks = { list: TrackList; names: (string | null)[] };
@@ -30,6 +30,7 @@ export function encodePicks(
   settings: MkpcSettings | undefined,
   tracks: MkpcTracks
 ): string {
+  const speed = (skill: number | null) => skill && skill * (settings?.cpuSpeed ?? 1);
   const data = {
     label,
     event,
@@ -37,7 +38,7 @@ export function encodePicks(
     humans: humans.length,
     players: humans,
     teams: teams && [teams.tags, teams.humans, teams.picks],
-    picks: picks.map((pick) => [pick.name, pick.skinId, pick.skill]),
+    picks: picks.map((pick) => [pick.name, pick.skinId, speed(pick.skill)]),
     difficulty: settings && MKPC_DIFFICULTIES.indexOf(settings.difficulty),
     stats: settings?.stats,
     tracks: tracks.names.map((name) => name && [name, mkpcTrackNumber(tracks.list, name)]),
