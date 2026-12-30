@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Oswald, Geist_Mono, Roboto, Rubik_Mono_One } from "next/font/google";
+import { NavLink } from "@/components/nav-link";
 import "./globals.css";
 
 const oswald = Oswald({
@@ -52,36 +53,11 @@ export default function RootLayout({
             >
               <span aria-hidden="true">🌐</span> VSMK Lounge
             </Link>
-            <Link
-              href="/leaderboard"
-              className="lounge-nav-link"
-            >
-              Leaderboard
-            </Link>
-            <Link
-              href="/lineup"
-              className="lounge-nav-link"
-            >
-              Lineup
-            </Link>
-            <Link
-              href="/stats"
-              className="lounge-nav-link"
-            >
-              Stats
-            </Link>
-            <Link
-              href="/seasons"
-              className="lounge-nav-link"
-            >
-              Seasons
-            </Link>
-            <Link
-              href="/records"
-              className="lounge-nav-link"
-            >
-              Records
-            </Link>
+            <NavLink href="/leaderboard" also="/players">Leaderboard</NavLink>
+            <NavLink href="/lineup">Lineup</NavLink>
+            <NavLink href="/stats">Stats</NavLink>
+            <NavLink href="/seasons" also="/mogis">Seasons</NavLink>
+            <NavLink href="/records">Records</NavLink>
             <a
               href="https://discord.gg/eppyhCER33"
               target="_blank"
@@ -98,18 +74,13 @@ export default function RootLayout({
               </svg>
               Discord
             </a>
-            <Link
-              href="/admin"
-              className="lounge-nav-link ml-auto"
-            >
-              Admin
-            </Link>
+            <NavLink href="/admin" className="ml-auto">Admin</NavLink>
           </nav>
         </header>
         <main className="site-foreground lounge-shell w-full flex-1 px-4 py-4">
           {children}
         </main>
-        <footer className="site-foreground mt-4 border-t border-[#454d55] bg-[#343a40] py-3 text-center text-xs text-zinc-300">
+        <footer className="site-foreground mt-4 bg-[#1b1d21] py-3 text-center text-xs text-zinc-400">
           VSMK, made by misete {"\u02da\u025a\u2661\u025e\u02da"}
         </footer>
       </body>

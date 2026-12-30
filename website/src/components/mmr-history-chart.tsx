@@ -24,17 +24,13 @@ function formatMmrTick(value: number): string {
   return Math.round(value).toLocaleString("en-US");
 }
 
-function uniqueTickIndexes(length: number, maxTicks: number): number[] {
-  if (length <= maxTicks) {
-    return Array.from({ length }, (_, index) => index);
-  }
-
-  const indexes = new Set<number>();
+/** Evenly spaced points, always with the first and the last one, far enough apart to read. */
+function tickIndexes(length: number, maxSteps: number): number[] {
   const lastIndex = length - 1;
-  for (let tick = 0; tick < maxTicks; tick += 1) {
-    indexes.add(Math.round((tick / (maxTicks - 1)) * lastIndex));
-  }
-  return [...indexes].sort((a, b) => a - b);
+  const step = Math.max(1, Math.ceil(lastIndex / maxSteps));
+  const indexes: number[] = [];
+  for (let index = 0; index <= lastIndex - step; index += step) indexes.push(index);
+  return [...indexes, lastIndex];
 }
 
 export function MmrHistoryChart({
@@ -81,13 +77,13 @@ export function MmrHistoryChart({
   }));
   const linePoints = points.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ");
   const yTicks = [0, 1 / 3, 2 / 3, 1].map((ratio) => domainMin + ratio * domainRange);
-  const xTickIndexes = uniqueTickIndexes(data.length, 9);
+  const xTickIndexes = tickIndexes(data.length, 8);
 
   return (
-    <div className="h-64 w-full overflow-hidden">
+    <div className="h-64 w-full overflow-x-auto overflow-y-hidden">
       <svg
         aria-label="MMR trend chart"
-        className="h-full w-full"
+        className="h-full w-full min-w-[900px]"
         preserveAspectRatio="none"
         role="img"
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -194,9 +190,7 @@ export function MmrHistoryChart({
             fill="#09c"
             stroke="#09c"
           >
-            <title>
-              {formatDateLabel(point.date)} - {point.mmr} MMR
-            </title>
+            <title>{`${formatDateLabel(point.date)} - ${point.mmr} MMR`}</title>
           </circle>
         ))}
       </svg>

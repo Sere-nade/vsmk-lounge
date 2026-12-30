@@ -47,7 +47,7 @@ function StatCard({ label, value, subLabel }: StatCardProps) {
   return (
     <div className="lounge-panel px-4 py-5 text-center">
       <div className="text-sm text-zinc-400">{label}</div>
-      <div className="mt-2 text-3xl text-white">{value}</div>
+      <div className="lounge-display mt-2 text-3xl text-white">{value}</div>
       {subLabel && <div className="mt-1 text-xs text-zinc-500">{subLabel}</div>}
     </div>
   );
@@ -187,13 +187,15 @@ export default async function StatsPage({
       <h1 className="lounge-heading">Statistics</h1>
       </div>
 
-      <SeasonCategoryTabs basePath="/stats" currentCategory={category} />
-      <SeasonSelector
-        seasons={categorySeasons}
-        currentSeasonId={selectedSeason.id}
-        basePath="/stats"
-        extraQuery={{ category: categoryQuery }}
-      />
+      <div className="lounge-selectors">
+        <SeasonCategoryTabs basePath="/stats" currentCategory={category} />
+        <SeasonSelector
+          seasons={categorySeasons}
+          currentSeasonId={selectedSeason.id}
+          basePath="/stats"
+          extraQuery={{ category: categoryQuery }}
+        />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total Players" value={`${formatNumber(playerRows.length)} players`} />
@@ -251,9 +253,9 @@ export default async function StatsPage({
       </div>
 
       <section className="lounge-panel overflow-hidden">
-        <h2 className="border-b border-[#454d55] bg-[#0a2d61] px-3 py-2 text-lg">Divisions</h2>
+        <h2 className="lounge-display px-3 py-3 text-xl">Divisions</h2>
         <div className="overflow-x-auto">
-          <table className="lounge-table min-w-[520px] text-left text-sm">
+          <table className="lounge-table min-w-[520px]">
             <thead>
               <tr className="text-zinc-200">
                 <th className="px-3 py-2 font-normal">Division</th>
@@ -264,7 +266,7 @@ export default async function StatsPage({
             </thead>
             <tbody>
               {divisionRows.map((division) => (
-                <tr key={division.name} className="border-t border-[#333]">
+                <tr key={division.name}>
                   <td className="px-3 py-2">
                     <span className="inline-flex items-center gap-2">
                       <span

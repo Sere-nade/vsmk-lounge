@@ -7,8 +7,9 @@ import { SeasonCategoryTabs } from "@/components/season-category-tabs";
 import { SeasonSelector } from "@/components/season-selector";
 import { MmrHistoryChart, type MmrHistoryPoint } from "@/components/mmr-history-chart";
 import { computeSeasonDataForPlayer, computeSeasonDataForAllPlayers } from "@/lib/player-stats";
+import { leaderboardPosition } from "@/lib/leaderboard-position";
 import { competitionRanks, ordinal } from "@/lib/ranking";
-import { getRankForMmr } from "@/lib/ranks";
+import { getRankForMmr, rankTextColor } from "@/lib/ranks";
 import { getSeasonRankTiers } from "@/lib/season-rank-tiers";
 import {
   categoryLabel,
@@ -22,17 +23,27 @@ import { formatMogiTierLabel } from "@/lib/mogi-tier";
 
 const WIN_COLOR = "rgba(176,244,66,0.8)";
 const LOSS_COLOR = "rgba(229,90,43,0.8)";
-const RESULT_WIN_ROW_COLOR = "#4c7a01";
-const RESULT_LOSS_ROW_COLOR = "#75291b";
-const RESULT_SUB_ROW_COLOR = "#94790f";
-const RESULT_ADJUSTMENT_ROW_COLOR = "#3b3b3b";
+const RESULT_WIN_ROW_COLOR = "#3f5f1c";
+const RESULT_LOSS_ROW_COLOR = "#6b2a20";
+const RESULT_SUB_ROW_COLOR = "#66551a";
+const RESULT_ADJUSTMENT_ROW_COLOR = "#30333a";
 
 function ProfileStat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="font-semibold text-zinc-200">{label}</div>
-      <div className="mt-0.5 text-lg text-white">{value}</div>
+      <div className="text-sm text-[#a1a7b0]">{label}</div>
+      <div className="lounge-display text-xl text-white">{value}</div>
     </div>
+  );
+}
+
+/** The time only shows where there's room for it. */
+function EventDate({ date }: { date: Date }) {
+  return (
+    <>
+      {formatDate(date, "MMM d, yyyy")}
+      <span className="max-sm:hidden">{formatDate(date, ", h:mm a")}</span>
+    </>
   );
 }
 
@@ -119,7 +130,7 @@ export default async function PlayerProfilePage({
           basePath={playerProfilePath(player)}
           currentCategory={requestedCategory}
         />
-        <div className="border border-[#444] bg-[#222] p-8 text-center">
+        <div className="lounge-panel p-8 text-center">
           <h1 className="text-2xl">{player.name}</h1>
           <p className="mt-2 text-zinc-500">
             No {categoryLabel(requestedCategory)} seasons yet.
@@ -160,11 +171,8 @@ export default async function PlayerProfilePage({
   ]);
 
   const isPlacedOnLeaderboard = allSeasonData.has(playerId);
-  const higherCount = isPlacedOnLeaderboard
-    ? [...allSeasonData.values()].filter((d) => d.mmr > seasonData.mmr).length
-    : 0;
   const totalActive = allSeasonData.size;
-  const rankPosition = isPlacedOnLeaderboard ? higherCount + 1 : null;
+  const rankPosition = await leaderboardPosition(player, allSeasonData);
   const percentile =
     rankPosition != null && totalActive > 0
       ? Math.round(((totalActive - rankPosition) / totalActive) * 100)
@@ -218,13 +226,15 @@ export default async function PlayerProfilePage({
 
   return (
     <div className="space-y-6">
-      <SeasonCategoryTabs basePath={playerProfilePath(player)} currentCategory={category} />
-      <SeasonSelector
-        seasons={categorySeasons}
-        currentSeasonId={selectedSeason.id}
-        basePath={playerProfilePath(player)}
-        extraQuery={{ category: categoryQuery }}
-      />
+      <div className="lounge-selectors">
+        <SeasonCategoryTabs basePath={playerProfilePath(player)} currentCategory={category} />
+        <SeasonSelector
+          seasons={categorySeasons}
+          currentSeasonId={selectedSeason.id}
+          basePath={playerProfilePath(player)}
+          extraQuery={{ category: categoryQuery }}
+        />
+      </div>
 
       <section className="lounge-panel overflow-hidden">
         <div className="grid gap-6 p-5 sm:grid-cols-[1fr_auto] sm:items-center">
@@ -233,7 +243,7 @@ export default async function PlayerProfilePage({
               <CountryFlag countryCode={player.countryCode} />
               <span>{player.name}</span>
               <span className="text-zinc-500">-</span>
-              <span style={{ color: tier?.color ?? "#adb5bd" }}>{tier?.name ?? "TBD"}</span>
+              <span style={{ color: tier ? rankTextColor(tier.color) : "#adb5bd" }}>{tier?.name ?? "TBD"}</span>
             </h1>
             <p className="mt-1 text-zinc-400">{selectedSeason.name}</p>
           </div>
@@ -242,14 +252,14 @@ export default async function PlayerProfilePage({
               // eslint-disable-next-line @next/next/no-img-element
               <img src={tier.icon} alt={`${tier.name} rank`} width={110} height={110} />
             ) : (
-              <div className="flex h-[100px] w-[100px] items-center justify-center rounded-full border border-[#6c757d] bg-[#343a40] text-xl text-zinc-300">
+              <div className="flex h-[100px] w-[100px] items-center justify-center rounded-full bg-[#25282d] text-xl text-zinc-300">
                 TBD
               </div>
             )}
           </div>
         </div>
 
-        <div className="grid gap-x-8 gap-y-5 border-t border-[#454d55] bg-[rgb(20_20_20_/_45%)] p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 bg-black/25 p-5 sm:grid-cols-4 lg:grid-cols-8">
           <ProfileStat
             label="Rank"
             value={rankPosition == null ? "TBD" : `${rankPosition} / ${totalActive}`}
@@ -257,13 +267,13 @@ export default async function PlayerProfilePage({
           <ProfileStat
             label="MMR"
             value={
-              <span style={{ color: tier?.color }}>{isPlacedOnLeaderboard ? seasonData.mmr : "TBD"}</span>
+              <span style={{ color: tier ? rankTextColor(tier.color) : undefined }}>{isPlacedOnLeaderboard ? seasonData.mmr : "TBD"}</span>
             }
           />
           <ProfileStat label="Peak MMR" value={isPlacedOnLeaderboard ? seasonData.peakMmr : "TBD"} />
           <ProfileStat label="Win Rate" value={`${stats.winPercentage.toFixed(1)}%`} />
-          <ProfileStat label="Win - Loss (Last 10)" value={`${stats.last10Wins} - ${stats.last10Losses}`} />
-          <ProfileStat label="Gain/Loss (Last 10)" value={formatSigned(last10MmrChange)} />
+          <ProfileStat label="W - L (last 10)" value={`${stats.last10Wins} - ${stats.last10Losses}`} />
+          <ProfileStat label="+/- (last 10)" value={formatSigned(last10MmrChange)} />
           <ProfileStat label="Events Played" value={stats.totalMogis} />
           <ProfileStat
             label="Current Streak"
@@ -284,114 +294,117 @@ export default async function PlayerProfilePage({
           />
           <ProfileStat label="Largest Gain" value={largestGain == null ? "-" : formatSigned(largestGain)} />
           <ProfileStat label="Largest Loss" value={largestLoss == null ? "-" : formatSigned(largestLoss)} />
-          <ProfileStat label="Average Score" value={stats.averageScore == null ? "-" : stats.averageScore.toFixed(1)} />
-          <ProfileStat label="Average Score (Last 10)" value={stats.averageScoreLast10 == null ? "-" : stats.averageScoreLast10.toFixed(1)} />
-          <ProfileStat label="Partner Average" value={stats.partnerAverageScore == null ? "-" : stats.partnerAverageScore.toFixed(1)} />
-          <ProfileStat label="Partner Average (Last 10)" value={stats.partnerAverageScoreLast10 == null ? "-" : stats.partnerAverageScoreLast10.toFixed(1)} />
+          <ProfileStat label="Avg Score" value={stats.averageScore == null ? "-" : stats.averageScore.toFixed(1)} />
+          <ProfileStat label="Avg Score (last 10)" value={stats.averageScoreLast10 == null ? "-" : stats.averageScoreLast10.toFixed(1)} />
+          <ProfileStat label="Partner Avg" value={stats.partnerAverageScore == null ? "-" : stats.partnerAverageScore.toFixed(1)} />
+          <ProfileStat label="Partner (last 10)" value={stats.partnerAverageScoreLast10 == null ? "-" : stats.partnerAverageScoreLast10.toFixed(1)} />
           <ProfileStat label="Lowest MMR" value={isPlacedOnLeaderboard ? seasonData.lowestMmr : "TBD"} />
           <ProfileStat label="Percentile" value={percentile == null ? "TBD" : `${percentile}th`} />
         </div>
       </section>
 
       <section className="lounge-panel p-4">
-        <h2 className="mb-3 text-xl font-medium">MMR Trend</h2>
+        <h2 className="lounge-display mb-3 text-xl">MMR Trend</h2>
         <MmrHistoryChart data={chartData} rankTiers={rankTiers} />
       </section>
 
-      <div className="overflow-x-auto rounded border border-[#454d55]">
-        <table className="lounge-table min-w-[1040px] text-center">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Date</th>
-              <th>Tier</th>
-              <th>Format</th>
-              <th>Races</th>
-              <th>Rank</th>
-              <th>Score</th>
-              <th>Result</th>
-              <th>MMR Delta</th>
-              <th>MMR</th>
-            </tr>
-          </thead>
-          <tbody>
-            {historyRows.map((entry, i) => {
-              if (entry.kind === "adjustment") {
-                const adjustment = entry.value;
-                const change = adjustment.mmrAfter - adjustment.mmrBefore;
+      <section>
+        <h2 className="lounge-display text-xl">Events</h2>
+        <div className="overflow-x-auto">
+          <table className="lounge-results sm:min-w-[860px]">
+            <thead>
+              <tr>
+                <th className="max-sm:hidden">#</th>
+                <th>Date</th>
+                <th>Tier</th>
+                <th className="max-sm:hidden">Format</th>
+                <th className="max-sm:hidden">Races</th>
+                <th>Rank</th>
+                <th>Score</th>
+                <th className="max-sm:hidden">Result</th>
+                <th>+/-</th>
+                <th>MMR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {historyRows.map((entry, i) => {
+                if (entry.kind === "adjustment") {
+                  const adjustment = entry.value;
+                  const change = adjustment.mmrAfter - adjustment.mmrBefore;
+                  return (
+                    <tr
+                      key={adjustment.id}
+                      style={{ "--result-color": RESULT_ADJUSTMENT_ROW_COLOR } as React.CSSProperties}
+                    >
+                      <td className="max-sm:hidden">{historyRows.length - i}</td>
+                      <td>
+                        <EventDate date={adjustment.adjustedAt} />
+                      </td>
+                      <td>
+                        <span className="max-sm:hidden">-</span>
+                        <span className="sm:hidden">Adjusted</span>
+                      </td>
+                      <td className="max-sm:hidden">Adjustment</td>
+                      <td className="max-sm:hidden">-</td>
+                      <td>-</td>
+                      <td>-</td>
+                      <td className="max-sm:hidden">-</td>
+                      <td>{formatSigned(change)}</td>
+                      <td>{adjustment.mmrAfter}</td>
+                    </tr>
+                  );
+                }
+
+                const mp = entry.value;
+                const mogi = mp.mogiTeam.mogi;
+                let playerRank: number | null = mp.mogiTeam.rank;
+                if (mogi.format === "FFA") {
+                  const playersByScore = mogi.teams.flatMap((team) => team.players);
+                  const playerIndex = playersByScore.findIndex((player) => player.id === mp.id);
+                  const individualRanks = competitionRanks(
+                    playersByScore.map((player) => player.score)
+                  );
+                  playerRank = individualRanks[playerIndex]?.rank ?? null;
+                }
+                const result = resultLabel(mp);
                 return (
                   <tr
-                    key={adjustment.id}
-                    style={{ borderLeft: `4px solid ${RESULT_ADJUSTMENT_ROW_COLOR}` }}
+                    key={mp.id}
+                    style={{ "--result-color": resultRowColor(result) } as React.CSSProperties}
                   >
-                    <td className="px-2 py-1.5">{historyRows.length - i}</td>
-                    <td className="px-2 py-1.5">
-                      {formatDate(adjustment.adjustedAt, "MMM d, yyyy, h:mm a")}
+                    <td className="max-sm:hidden">{historyRows.length - i}</td>
+                    <td>
+                      <Link
+                        href={`/mogis/${mogi.id}`}
+                        className="!text-white"
+                      >
+                        <EventDate date={mogi.playedAt} />
+                      </Link>
                     </td>
-                    <td className="px-2 py-1.5">-</td>
-                    <td className="px-2 py-1.5">Adjustment</td>
-                    <td className="px-2 py-1.5">-</td>
-                    <td className="px-2 py-1.5">-</td>
-                    <td className="px-2 py-1.5">-</td>
-                    <td className="px-2 py-1.5">-</td>
-                    <td className="px-2 py-1.5">{formatSigned(change)}</td>
-                    <td className="px-2 py-1.5">{adjustment.mmrAfter}</td>
+                    <td>{formatMogiTierLabel(mogi.tier)}</td>
+                    <td className="max-sm:hidden">{MOGI_FORMAT_LABELS[mogi.format]}</td>
+                    <td className="max-sm:hidden">{mogi.raceCount}</td>
+                    <td>
+                      {playerRank == null ? "-" : ordinal(playerRank)}
+                    </td>
+                    <td>{mp.score}</td>
+                    <td className="max-sm:hidden">{result}</td>
+                    <td>{formatSigned(mp.mmrChange)}</td>
+                    <td>{mp.mmrAfter}</td>
                   </tr>
                 );
-              }
-
-              const mp = entry.value;
-              const mogi = mp.mogiTeam.mogi;
-              let playerRank: number | null = mp.mogiTeam.rank;
-              if (mogi.format === "FFA") {
-                const playersByScore = mogi.teams.flatMap((team) => team.players);
-                const playerIndex = playersByScore.findIndex((player) => player.id === mp.id);
-                const individualRanks = competitionRanks(
-                  playersByScore.map((player) => player.score)
-                );
-                playerRank = individualRanks[playerIndex]?.rank ?? null;
-              }
-              const result = resultLabel(mp);
-              const rowColor = resultRowColor(result);
-              return (
-                <tr
-                  key={mp.id}
-                  style={{ borderLeft: `4px solid ${rowColor}` }}
-                >
-                  <td className="px-2 py-1.5">{historyRows.length - i}</td>
-                  <td className="px-2 py-1.5">
-                    <Link
-                      href={`/mogis/${mogi.id}`}
-                      className="no-underline hover:underline"
-                    >
-                      {formatDate(mogi.playedAt, "MMM d, yyyy, h:mm a")}
-                    </Link>
+              })}
+              {historyRows.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="py-6 text-zinc-400">
+                    No mogis or MMR adjustments this season yet.
                   </td>
-                  <td className="px-2 py-1.5">{formatMogiTierLabel(mogi.tier)}</td>
-                  <td className="px-2 py-1.5">{MOGI_FORMAT_LABELS[mogi.format]}</td>
-                  <td className="px-2 py-1.5">{mogi.raceCount}</td>
-                  <td className="px-2 py-1.5">
-                    {playerRank == null ? "-" : ordinal(playerRank)}
-                  </td>
-                  <td className="px-2 py-1.5">{mp.score}</td>
-                  <td className="px-2 py-1.5 font-semibold" style={{ color: rowColor }}>
-                    {result}
-                  </td>
-                  <td className="px-2 py-1.5">{formatSigned(mp.mmrChange)}</td>
-                  <td className="px-2 py-1.5">{mp.mmrAfter}</td>
                 </tr>
-              );
-            })}
-            {historyRows.length === 0 && (
-              <tr>
-                <td colSpan={10} className="py-6 text-zinc-500">
-                  No mogis or MMR adjustments this season yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

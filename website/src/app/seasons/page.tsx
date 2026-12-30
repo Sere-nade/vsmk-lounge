@@ -20,7 +20,7 @@ export default async function SeasonsPage() {
           <Link
             key={season.id}
             href={`/seasons/${season.id}`}
-            className="lounge-panel flex items-center justify-between px-4 py-3 text-sm no-underline transition-colors hover:bg-[#343a40]"
+            className="lounge-panel flex items-center justify-between px-4 py-3 text-sm no-underline transition-colors hover:bg-[#30353c]"
           >
             <div className="flex items-center gap-3">
               <span className="font-medium">{season.name}</span>
