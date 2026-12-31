@@ -31,7 +31,7 @@
       button { font: inherit; font-weight: 600; color: #fff; background: #1b6ec2; border: 0; border-radius: 4px; padding: 6px 10px; margin: 0 4px 4px 0; cursor: pointer; }
       button.plain { background: #343a40; }
       button:disabled { opacity: 0.4; cursor: default; }
-      button[hidden], div[hidden] { display: none; }
+      [hidden] { display: none !important; }
       #vote { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; background: rgba(0, 0, 0, 0.88); cursor: pointer; }
       #result { font-size: 24px; font-weight: 700; text-align: center; }
       #votes { display: grid; grid-template-columns: repeat(4, minmax(0, 200px)); gap: 10px; }
