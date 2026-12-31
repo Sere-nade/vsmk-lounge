@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { TrackList } from "@/lib/event-tracks";
+import type { TrackList, TrackMode } from "@/lib/event-tracks";
 import type { PointSystem } from "@/lib/event-table";
 import { GP_COUNT } from "@/lib/event-table";
 import type { Lineup } from "@/lib/lineup";
@@ -14,6 +14,7 @@ export type EventState = {
   humanText: string;
   lineup: Lineup | null;
   trackList: TrackList;
+  trackMode: TrackMode;
   tracks: string[];
   /** CPU order of each GP, best first. Only used online. */
   orders: (string[] | null)[];
@@ -36,6 +37,7 @@ export const NEW_EVENT: EventState = {
   humanText: "",
   lineup: null,
   trackList: "RT",
+  trackMode: "vote",
   tracks: [],
   pointSystem: "MK8DX",
   ...EMPTY_RESULTS,
@@ -47,7 +49,9 @@ const STORAGE_KEY = "vsmk-event-1";
 function load(): EventState {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
-    return saved ? { ...NEW_EVENT, ...saved } : NEW_EVENT;
+    if (!saved) return NEW_EVENT;
+    // Events started before the vote existed keep the tracks they already have
+    return { ...NEW_EVENT, trackMode: saved.tracks?.length > 0 ? "list" : "vote", ...saved };
   } catch {
     return NEW_EVENT;
   }

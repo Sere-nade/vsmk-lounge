@@ -1,4 +1,5 @@
 import { GP_COUNT } from "@/lib/event-table";
+import { TRACKS_PER_EVENT } from "@/lib/event-tracks";
 
 /** Name of the Lineup tab, so the helper in MKPC can send the points to the tab already open. */
 export const LINEUP_WINDOW = "vsmk-lineup";
@@ -10,6 +11,8 @@ export type ReceivedPoints = {
   latest: number;
   /** Text for the points box of each GP: one "name|points" line per player */
   texts: Map<number, string>;
+  /** The tracks voted in MKPC so far, null if unknown. Empty when they were picked in advance. */
+  tracks: (string | null)[];
 };
 
 /** Reads the points sent by the helper (public/mkpc-helper.js) in the page's address. */
@@ -30,7 +33,10 @@ export function decodePoints(hash: string): ReceivedPoints | null {
       texts.set(gp, lines.join("\n"));
     }
     if (!isGp(data.latest) || !texts.has(data.latest)) return null;
-    return { event: String(data.event ?? ""), latest: data.latest, texts };
+    const tracks = (Array.isArray(data.tracks) ? data.tracks : [])
+      .slice(0, TRACKS_PER_EVENT)
+      .map((name: unknown) => (typeof name === "string" ? name.slice(0, 60) : null));
+    return { event: String(data.event ?? ""), latest: data.latest, texts, tracks };
   } catch {
     return null;
   }

@@ -32,6 +32,16 @@
       button.plain { background: #343a40; }
       button:disabled { opacity: 0.4; cursor: default; }
       button[hidden], div[hidden] { display: none; }
+      #vote { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; background: rgba(0, 0, 0, 0.88); cursor: pointer; }
+      #result { font-size: 24px; font-weight: 700; text-align: center; }
+      #votes { display: grid; grid-template-columns: repeat(4, minmax(0, 200px)); gap: 10px; }
+      .vote { padding: 6px; background: #1f1f1f; border: 3px solid #454d55; border-radius: 6px; text-align: center; overflow: hidden; }
+      .vote img { display: block; width: 100%; aspect-ratio: 5 / 2; object-fit: cover; border-radius: 3px; image-rendering: pixelated; }
+      .vote div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .vote .voter { color: #d4d4d8; }
+      .vote.mine .voter { color: #b0f442; font-weight: 700; }
+      .vote.on { border-color: #fff; }
+      .vote.drawn { border-color: #b0f442; background: #2f3d17; }
     </style>
     <div id="box">
       <div id="title">VSMK CPUs</div>
@@ -46,6 +56,10 @@
       </div>
       <div id="info" role="status"></div>
       <button id="pick">Pick the CPUs</button><button id="stop" hidden>Stop</button><button id="paste" class="plain">Paste picks</button><button id="forget" class="plain" hidden>Change my character</button><button id="hide" class="plain">Hide</button>
+    </div>
+    <div id="vote" hidden>
+      <div id="result" role="status"></div>
+      <div id="votes"></div>
     </div>`;
   document.body.appendChild(host);
   const $ = (id) => root.getElementById(id);
@@ -85,6 +99,14 @@
               number: Number.isInteger(track?.[1]) ? track[1] : null,
             }))
           : [],
+        // The tracks the CPUs can vote for, or null when the tracks were picked in advance
+        pool: Array.isArray(data.pool)
+          ? data.pool.map(([name, number, weight]) => ({
+              name: String(name),
+              number: Number.isInteger(number) ? number : null,
+              weight: weight >= 0 ? Number(weight) : 1,
+            }))
+          : null,
         difficulty: DIFFICULTIES[difficulty] ? difficulty : null,
         stats:
           Array.isArray(stats) &&
@@ -125,7 +147,7 @@
     if (!next) return false;
     lineup = next;
     // Tracks can be picked one by one during the GP
-    if (guide?.label === next.label) guide.tracks = next.tracks;
+    if (guide?.label === next.label) Object.assign(guide, { tracks: next.tracks, pool: next.pool });
     const missing = next.picks.filter((pick) => !pick.id).length;
     say(
       `${next.label}: ${next.picks.length} CPUs ready.` +
@@ -456,7 +478,8 @@
   $("send").onclick = () => {
     const { event, latest } = saved;
     const gps = Object.entries(saved.gps).map(([gp, points]) => ({ gp: Number(gp), points }));
-    const bytes = new TextEncoder().encode(JSON.stringify({ event, latest, gps }));
+    const tracks = votedTracks(event).slice(0, (latest + 1) * GP_RACES);
+    const bytes = new TextEncoder().encode(JSON.stringify({ event, latest, gps, tracks }));
     const base64 = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
     const code = base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     // The name of the Lineup tab: it's used again if it's still open
@@ -1551,13 +1574,216 @@
 
   // Tells which track to pick on the game's cup and track screens
   const VOTE = "[Vote]";
-  const plain = (name) => name.replace(/<[^>]*>/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+  /** The name of a track as it's shown. The game keeps it as HTML. */
+  function shownName(html) {
+    const decoder = document.createElement("textarea");
+    decoder.innerHTML = html.replace(/<[^>]*>/g, "");
+    return decoder.value.trim();
+  }
+  const plain = (name) => shownName(name).replace(/[^a-z0-9]/gi, "").toLowerCase();
 
   /** Place of a track in the game, from 0. Custom cups are searched by name. */
   function trackPlace({ name, number }) {
     if (number !== null && window.page === "MK") return number;
     const names = window.lCircuits.slice(0, window.NBCIRCUITS).map(plain);
     return names.indexOf(plain(name.replace(/^(SNES|GBA|DS) /, "")));
+  }
+
+  // Before each race, the player's pick on the track screen is a vote. The CPUs vote too, and one
+  // of the votes is drawn, like in Lounge. Only alone: online, the game has its own vote.
+  const TRACKS_KEY = "vsmk-tracks";
+  const FAVORITES = 5;
+  const FAVORITE_CHANCE = 0.5;
+  let voted = null;
+  let voting = false;
+  let refused = "";
+  try {
+    voted = JSON.parse(localStorage.getItem(TRACKS_KEY));
+  } catch {
+    // Private browsing: the tracks only last as long as this page
+  }
+
+  /** The names of the tracks already drawn in an event, by race. */
+  const votedTracks = (event) => (voted?.event === event ? voted.names : []);
+
+  function saveTrack(event, race, name) {
+    const names = votedTracks(event).slice(0, race);
+    // The races before may have been played in another browser
+    while (names.length < race) names.push(null);
+    voted = { event, names: [...names, name] };
+    try {
+      localStorage.setItem(TRACKS_KEY, JSON.stringify(voted));
+    } catch {
+      // Same as above
+    }
+  }
+
+  const votes = () => Boolean(guide?.pool) && !window.isOnline;
+  /** The race about to start. The game's own count starts again when a race is restarted. */
+  const currentRace = () =>
+    (playing && !window.isOnline ? playing.races.length : window.iRaceCount) + guide.shift;
+  const cupTiles = () =>
+    [...document.querySelectorAll("img.pixelated")].filter(
+      (image) => image.onclick && /^\d+$/.test(image.alt)
+    );
+  const trackTiles = () =>
+    [...document.querySelectorAll("div")].filter((map) => map.onclick && map.ref);
+
+  /** The tracks of this page, with their place in the game. Weight 0: banned. */
+  function pageTracks() {
+    const listed = new Map();
+    for (const track of guide.pool) {
+      const place = trackPlace(track);
+      if (place >= 0 && !listed.has(place)) listed.set(place, { ...track, place });
+    }
+    return window.lCircuits.slice(0, window.NBCIRCUITS).map(
+      (name, place) => listed.get(place) ?? { name: shownName(name), weight: 1, place }
+    );
+  }
+
+  /** The tracks that can still be voted for in this event. */
+  function openTracks() {
+    const played = votedTracks(playing?.event).slice(0, guide.first + currentRace());
+    const allowed = pageTracks().filter((track) => track.weight > 0);
+    const left = allowed.filter((track) => !played.includes(track.name));
+    // A small custom cup can run out of tracks
+    return left.length > 0 ? left : allowed;
+  }
+
+  function randomTrack(tracks) {
+    let roll = Math.random() * tracks.reduce((sum, { weight }) => sum + weight, 0);
+    return tracks.find(({ weight }) => (roll -= weight) < 0) ?? tracks[tracks.length - 1];
+  }
+
+  /** The same number for the same text every time, so a CPU keeps its favorite tracks. */
+  function textNumber(text) {
+    let hash = 2166136261;
+    for (const char of text) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
+    hash = Math.imul(hash ^ (hash >>> 15), 2246822507);
+    return (hash ^ (hash >>> 13)) >>> 0;
+  }
+
+  function cpuVote(cpu, tracks) {
+    const favorites = pageTracks()
+      .filter((track) => track.weight > 0)
+      .map((track) => [textNumber(`${cpu}/${track.name}`), track.place])
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, FAVORITES)
+      .map(([, place]) => place);
+    const left = tracks.filter((track) => favorites.includes(track.place));
+    return randomTrack(left.length > 0 && Math.random() < FAVORITE_CHANCE ? left : tracks);
+  }
+
+  /** Shows the votes, then stops on the one that was drawn. A click skips the wait. */
+  async function showVotes(ballots, drawn) {
+    let skipped = false;
+    const cards = ballots.map(({ voter, track, mine }) => {
+      const card = document.createElement("div");
+      card.className = mine ? "vote mine" : "vote";
+      if (window.page === "MK") {
+        const image = document.createElement("img");
+        image.src = `images/selectors/select_map${track.place + 1}.png`;
+        image.alt = "";
+        card.append(image);
+      }
+      for (const [name, text] of [["track", track.name], ["voter", voter]]) {
+        const line = document.createElement("div");
+        line.className = name;
+        line.textContent = text;
+        card.append(line);
+      }
+      return card;
+    });
+    $("votes").replaceChildren(...cards);
+    $("result").textContent = "Drawing a track...";
+    $("vote").onclick = () => (skipped = true);
+    $("vote").hidden = host.hidden = false;
+    const pause = async (ms) => {
+      for (let left = ms; left > 0 && !skipped; left -= 50) await wait(Math.min(left, 50));
+    };
+    await pause(900);
+    let last = -1;
+    for (let step = 0; step < 14 && !skipped; step++) {
+      let next = Math.floor(Math.random() * (cards.length - 1));
+      if (next >= last && last >= 0) next++;
+      cards[last]?.classList.remove("on");
+      cards[next].classList.add("on");
+      last = next;
+      await pause(60 + step * step * 1.5);
+    }
+    cards[last]?.classList.remove("on");
+    cards[drawn].classList.add("drawn");
+    $("result").textContent = ballots[drawn].track.name;
+    skipped = false;
+    await pause(1500);
+    $("vote").hidden = true;
+  }
+
+  // What the game does itself when a track is clicked
+  const starters = new WeakMap();
+
+  /** Counts the player's vote, null for a random one, then starts the track that is drawn. */
+  async function castVote(place) {
+    if (voting) return;
+    const tracks = openTracks();
+    const own = place === null ? randomTrack(tracks) : tracks.find((track) => track.place === place);
+    if (!own) {
+      const track = pageTracks()[place];
+      refused = `${track.name} ${track.weight > 0 ? "was already played" : "is banned"}. Vote for another track.`;
+      showTrack();
+      return;
+    }
+    refused = "";
+    voting = true;
+    try {
+      const { event, players } = playing;
+      const tagged = (name, team) => (teams ? `${teams.tags[team]} ${name}` : name);
+      const ballots = [
+        { voter: tagged(players[0] ?? "You", teams?.humans[0]), track: own, mine: true },
+        ...named.map((pick, i) => ({
+          voter: tagged(pick.name, teams?.picks[i]),
+          track: cpuVote(pick.name, tracks),
+        })),
+      ];
+      const drawn = Math.floor(Math.random() * ballots.length);
+      const { track } = ballots[drawn];
+      await showVotes(ballots, drawn);
+      if (trackTiles().length === 0) cupTiles()[0].onclick();
+      const [tile] = trackTiles();
+      saveTrack(event, guide.first + currentRace(), track.name);
+      // The game starts whichever track the clicked picture stands for
+      tile.map = `map${track.place + 1}`;
+      (starters.get(tile) ?? tile.onclick).call(tile);
+    } finally {
+      $("vote").hidden = true;
+      voting = false;
+    }
+  }
+
+  /** Makes a click on a track, or on the game's "Random" button, a vote. */
+  function holdTracks() {
+    if (!votes() || !playing || running) return;
+    const maps = trackTiles();
+    for (const map of maps) {
+      if (starters.has(map)) continue;
+      const start = map.onclick;
+      starters.set(map, start);
+      map.onclick = () => (votes() && playing ? castVote(map.ref - 1) : start.call(map));
+    }
+    if (maps.length === 0 && cupTiles().length === 0) return;
+    for (const button of document.querySelectorAll('input[type="button"]')) {
+      if (!/^(Random|Al\u00E9atoire)$/.test(button.value) || !button.onclick) continue;
+      if (starters.has(button)) continue;
+      const start = button.onclick;
+      starters.set(button, start);
+      button.onclick = () => (votes() && playing ? castVote(null) : start.call(button));
+    }
+  }
+  // Right when the screen appears: a double click on a cup also clicks a track
+  new MutationObserver(holdTracks).observe(document.body, { childList: true, subtree: true });
+  // The game also reads the keyboard on this screen
+  for (const type of ["keydown", "keyup"]) {
+    window.addEventListener(type, (event) => voting && event.stopImmediatePropagation(), true);
   }
 
   const outline = (element, wanted) => {
@@ -1580,10 +1806,8 @@
       showPickButtons(true);
       return;
     }
-    const cups = [...document.querySelectorAll("img.pixelated")].filter(
-      (image) => image.onclick && /^\d+$/.test(image.alt)
-    );
-    const maps = [...document.querySelectorAll("div")].filter((map) => map.onclick && map.ref);
+    const cups = cupTiles();
+    const maps = trackTiles();
     const now = cups.length > 0 ? "cup" : maps.length > 0 ? "track" : null;
     if (!now) {
       // The race is starting
@@ -1600,12 +1824,23 @@
         say(failed ? "MKPC has changed, so the picking order decides the CPUs' skill for now." : "");
       }
     }
+    if (guide.screen !== now) refused = "";
     guide.screen = now;
     applyTeams();
 
-    // The game's own count starts again when a race is restarted
-    const played = playing && !window.isOnline ? playing.races.length : window.iRaceCount;
-    const race = played + guide.shift;
+    const race = currentRace();
+    $("before").hidden = $("after").hidden = votes();
+    if (votes() && race < guide.tracks.length) {
+      holdTracks();
+      const open = openTracks();
+      for (const map of maps) {
+        map.style.opacity = open.some((track) => track.place === map.ref - 1) ? "" : "0.35";
+      }
+      $("next").textContent = `Race ${guide.first + race + 1}: vote for a track`;
+      $("hint").textContent =
+        refused || `The ${named.length} CPUs vote too, then one of the votes is drawn.`;
+      return;
+    }
     const track = guide.tracks[race];
     const place = track?.name && track.name !== VOTE ? trackPlace(track) : -1;
     for (const cup of cups) outline(cup, place >= 0 && Number(cup.alt) === Math.floor(place / 4));
@@ -1667,12 +1902,12 @@
           ...renamed.map((pick) => `${pick.name} is ${capitalize(regularName(pick.character))}`),
         ].join("\n")
       );
-      const { label, tracks, event, gp, players } = lineup;
+      const { label, tracks, pool, event, gp, players } = lineup;
       // Alone, all the races are played in a row. Online, one GP at a time.
       const raceCount = Math.max(GP_RACES, tracks.length);
       if (gp !== null) playing = { label, event, gp, players, raceCount, races: [] };
       const first = window.isOnline ? 0 : (gp ?? 0) * GP_RACES;
-      if (tracks.length > 0) guide = { label, tracks, first, shift: 0, screen: null };
+      if (tracks.length > 0) guide = { label, tracks, pool, first, shift: 0, screen: null };
       setTimeout(() => !running && !guide?.screen && (host.hidden = true), renamed.length > 0 ? 8000 : 4000);
     } catch (error) {
       say(error.message);
