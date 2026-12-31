@@ -2,6 +2,7 @@
 
 import type { EventState } from "@/components/event/event-state";
 import { Standings } from "@/components/event/standings";
+import { SubmitTableButton } from "@/components/event/submit-table-button";
 import { buttonClass, CopyButton, Panel } from "@/components/event/ui";
 import {
   hlorenziTable,
@@ -19,11 +20,13 @@ export function ResultsPanel({
   update,
   lineup,
   gps,
+  isAdmin,
 }: {
   event: EventState;
   update: (changes: Partial<EventState>) => void;
   lineup: Lineup;
   gps: GpPoints[];
+  isAdmin: boolean;
 }) {
   const label = MOGI_FORMAT_LABELS[lineup.format];
   const done = gps.every(isComplete);
@@ -79,6 +82,15 @@ export function ResultsPanel({
         </button>
       )}
       {done && <Standings teams={rankTeams(lineup, points)} gps={points} />}
+      {isAdmin && (
+        <SubmitTableButton
+          key={event.id}
+          disabled={!done}
+          mogiId={event.mogiId}
+          tableText={() => loungeTable(lineup, label, points, event.pointSystem)}
+          onSubmitted={(mogiId) => update({ mogiId })}
+        />
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2 text-sm">

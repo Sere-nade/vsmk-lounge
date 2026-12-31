@@ -56,10 +56,12 @@ export function LineupPicker({
   players,
   rankTiers,
   seasonName,
+  isAdmin,
 }: {
   players: LineupPlayer[];
   rankTiers: RankTier[];
   seasonName: string;
+  isAdmin: boolean;
 }) {
   const router = useRouter();
   const [event, update] = useEventState();
@@ -107,7 +109,7 @@ export function LineupPicker({
     const nextStep = online ? `Next: roll the GP ${next} order.` : "Go on with the next race in MKPC.";
     setReceived(
       `GP ${sent.latest + 1} points received. ` +
-        (next <= GP_COUNT ? nextStep : "The table is ready to copy.")
+        (next <= GP_COUNT ? nextStep : isAdmin ? "The table is ready to submit." : "The table is ready to copy.")
     );
   });
   useEffect(() => {
@@ -309,9 +311,9 @@ export function LineupPicker({
         </p>
       )}
       {lineup && (
-        <ResultsPanel event={event} update={update} lineup={lineup} gps={gps} />
+        <ResultsPanel event={event} update={update} lineup={lineup} gps={gps} isAdmin={isAdmin} />
       )}
-      <RandomTablePanel players={players} rankTiers={rankTiers} />
+      <RandomTablePanel players={players} rankTiers={rankTiers} isAdmin={isAdmin} />
     </div>
   );
 }
