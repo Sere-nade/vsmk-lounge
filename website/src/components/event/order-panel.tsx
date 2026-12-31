@@ -32,6 +32,7 @@ export function OrderPanel({
   // Alone, the helper gives each CPU the skill of its rank. Online, MKPC decides it from the
   // picking order: the first one is the strongest.
   const online = entries.length - cpus.length > 1;
+  const voting = !online && event.trackMode === "vote";
   const skills = online ? null : cpuSkills(cpus);
   const order = event.orders[gp];
   const byRank = () =>
@@ -157,7 +158,10 @@ export function OrderPanel({
             }))}
             tracks={{
               list: event.trackList,
-              names: online ? gpTracks(event.tracks, gp) : tracksFrom(event.tracks, gp),
+              names: online
+                ? gpTracks(event.tracks, gp)
+                : tracksFrom(voting ? [] : event.tracks, gp),
+              vote: voting,
             }}
             settings={LINEUP_TIERS.find((tier) => tier.name === event.lineup?.tier)}
           />

@@ -1,4 +1,4 @@
-import { mkpcTrackNumber, type TrackList } from "@/lib/event-tracks";
+import { mkpcTrackNumber, TRACKS, type TrackList } from "@/lib/event-tracks";
 import { MKPC_DIFFICULTIES, type MkpcSettings } from "@/lib/lineup";
 import { MKPC_URL } from "@/lib/mkpc-skins";
 
@@ -8,7 +8,12 @@ export type MkpcPick = {
   /** Speed compared to the other CPUs, or null to let the picking order decide */
   skill: number | null;
 };
-export type MkpcTracks = { list: TrackList; names: (string | null)[] };
+export type MkpcTracks = {
+  list: TrackList;
+  names: (string | null)[];
+  /** The tracks are voted in MKPC before each race, so there are no names yet */
+  vote: boolean;
+};
 
 /** What is played, so its points come back to the right place. */
 export type MkpcGp = {
@@ -42,6 +47,14 @@ export function encodePicks(
     difficulty: settings && MKPC_DIFFICULTIES.indexOf(settings.difficulty),
     stats: settings?.stats,
     tracks: tracks.names.map((name) => name && [name, mkpcTrackNumber(tracks.list, name)]),
+    // What the CPUs can vote for. Weight 0: banned.
+    pool: tracks.vote
+      ? TRACKS[tracks.list].map(([name, weight]) => [
+          name,
+          mkpcTrackNumber(tracks.list, name),
+          weight,
+        ])
+      : undefined,
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   const base64 = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));

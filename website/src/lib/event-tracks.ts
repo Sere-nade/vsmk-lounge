@@ -1,4 +1,6 @@
 export type TrackList = "RT" | "CT";
+/** Alone, everyone can vote before each race. Online, the tracks are picked in advance. */
+export type TrackMode = "vote" | "list";
 
 export const TRACKS_PER_EVENT = 12;
 export const RACES_PER_GP = 4;

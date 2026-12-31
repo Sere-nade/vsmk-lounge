@@ -56,7 +56,7 @@ export function MkpcPanel({
           How it works
         </button>
       </div>
-      {!tracks.names.some(Boolean) && (
+      {!tracks.vote && !tracks.names.some(Boolean) && (
         <p className="text-amber-400">
           No tracks yet. Pick them first, so MKPC can show you which one to choose.
         </p>
@@ -102,7 +102,11 @@ export function MkpcPanel({
               it&apos;s remembered for the next times. The CPUs follow, and the difficulty and your
               stats are set for the tier. Alone, each CPU is as fast as its rank.
             </li>
-            <li>Before each race, the track to pick and its cup get a green frame.</li>
+            <li>
+              {tracks.vote
+                ? "Before each race, click the track you vote for. The CPUs vote too, then one of the votes is drawn and the race starts."
+                : "Before each race, the track to pick and its cup get a green frame."}
+            </li>
             {played.humans.length > 1 ? (
               <>
                 <li>

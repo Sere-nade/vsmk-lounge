@@ -97,6 +97,10 @@ export function LineupPicker({
       gpTexts: gpTexts.map((text, gp) =>
         gp === sent.latest || !text.trim() ? (sent.texts.get(gp) ?? text) : text
       ),
+      // Tracks played in another browser are unknown to the helper
+      ...(sent.tracks.length > 0
+        ? { tracks: sent.tracks.map((track, i) => track ?? event.tracks[i] ?? "-") }
+        : {}),
     });
     const next = sent.latest + 2;
     const online = entries.filter((entry) => entry.human).length > 1;
@@ -145,7 +149,13 @@ export function LineupPicker({
     );
     setMessage(result.error);
     if (result.value) {
-      update({ id: crypto.randomUUID(), lineup: result.value, ...EMPTY_RESULTS });
+      update({
+        id: crypto.randomUUID(),
+        lineup: result.value,
+        ...EMPTY_RESULTS,
+        // Voted tracks belong to the event they were played in
+        ...(event.trackMode === "vote" ? { tracks: [] } : {}),
+      });
       setReceived(null);
     }
   }
@@ -279,7 +289,11 @@ export function LineupPicker({
         )}
       </div>
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <TracksPanel event={event} update={update} />
+        <TracksPanel
+          event={event}
+          update={update}
+          online={entries.filter((entry) => entry.human).length > 1}
+        />
         <OrderPanel
           event={event}
           update={update}
