@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { LineupPickerLoader } from "@/components/lineup-picker-loader";
+import { hasCurrentAdminAccount } from "@/lib/current-admin";
 import { NEVER_CPU, type LineupPlayer } from "@/lib/lineup";
 import { skinNumber, skinOf } from "@/lib/mkpc-skins";
 import { computeSeasonDataForAllPlayers } from "@/lib/player-stats";
@@ -24,9 +25,10 @@ export default async function LineupPage() {
     );
   }
 
-  const [seasonData, rankTiers] = await Promise.all([
+  const [seasonData, rankTiers, isAdmin] = await Promise.all([
     computeSeasonDataForAllPlayers(season.id),
     getSeasonRankTiers(season.id),
+    hasCurrentAdminAccount(),
   ]);
   const rows = await prisma.player.findMany({
     where: { id: { in: [...seasonData.keys()] }, isActive: true },
@@ -46,7 +48,12 @@ export default async function LineupPage() {
   return (
     <div>
       <h1 className="lounge-heading mb-4">Lineup</h1>
-      <LineupPickerLoader players={players} rankTiers={rankTiers} seasonName={season.name} />
+      <LineupPickerLoader
+        players={players}
+        rankTiers={rankTiers}
+        seasonName={season.name}
+        isAdmin={isAdmin}
+      />
     </div>
   );
 }

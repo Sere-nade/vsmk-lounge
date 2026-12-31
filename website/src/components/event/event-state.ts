@@ -22,12 +22,15 @@ export type EventState = {
   /** Skin name (lowercase) to lineup name */
   aliases: Record<string, string>;
   pointSystem: PointSystem;
+  /** Event the finished table was submitted as */
+  mogiId: string | null;
 };
 
 export const EMPTY_RESULTS = {
   orders: Array.from({ length: GP_COUNT }, () => null),
   gpTexts: Array.from({ length: GP_COUNT }, () => ""),
   aliases: {},
+  mogiId: null,
 };
 
 export const NEW_EVENT: EventState = {

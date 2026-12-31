@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Standings } from "@/components/event/standings";
+import { SubmitTableButton } from "@/components/event/submit-table-button";
 import { CopyButton, Panel } from "@/components/event/ui";
 import type { MogiFormat } from "@/generated/prisma/enums";
 import {
@@ -28,14 +29,17 @@ const RANDOM = "random";
 export function RandomTablePanel({
   players,
   rankTiers,
+  isAdmin,
 }: {
   players: LineupPlayer[];
   rankTiers: RankTier[];
+  isAdmin: boolean;
 }) {
   const [tier, setTier] = useState(RANDOM);
   const [mode, setMode] = useState<string>(RANDOM);
   const [system, setSystem] = useState<PointSystem>("MK8DX");
   const [table, setTable] = useState<RandomTable | null>(null);
+  const [mogiId, setMogiId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   function generate() {
@@ -49,6 +53,7 @@ export function RandomTablePanel({
           system
         )
       );
+      setMogiId(null);
       setMessage(null);
     } catch (error) {
       if (!(error instanceof LineupError)) throw error;
@@ -124,6 +129,14 @@ export function RandomTablePanel({
             Tier {table.lineup.tier} {label}
           </h3>
           <Standings teams={rankTeams(table.lineup, table.gps)} gps={table.gps} />
+          {isAdmin && (
+            <SubmitTableButton
+              key={JSON.stringify(table.gps)}
+              mogiId={mogiId}
+              tableText={() => loungeTable(table.lineup, label, table.gps, table.system)}
+              onSubmitted={setMogiId}
+            />
+          )}
           <div className="flex flex-wrap gap-2">
             <CopyButton
               label="Copy table for hlorenzi"
