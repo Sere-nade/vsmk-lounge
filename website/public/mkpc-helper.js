@@ -679,11 +679,599 @@
     });
   }
 
+  // MKPC's CPUs all follow the one or two lines drawn on the track, so the first one takes the
+  // item box and the others drive through nothing. Here each CPU gets its own place on the road,
+  // aims for a free box when it has no item, and drives around the boxes when it has one. The
+  // shortcuts of the track are left alone. A human's Bullet Bill follows the same lines, and
+  // steers around the karts.
+  const LANE_WIDTH = 22; // The furthest from the line, on each side
+  const LANE_STEP = 2;
+  const WALL_GAP = 5;
+  const GRASS_GAP = 9;
+  const DECOR_GAP = 14;
+  const CORNER_ROOM = 25;
+  const CPU_SPEED = 5.5; // About the distance of a CPU in one frame
+  const BILL_SPEED = 13;
+  const BOX_BACK = 24; // Frames until a box can be taken again, and a bit more
+  const LOST_AFTER = 15; // Frames without getting closer to the next point
+  const tracks = [];
+  const roads = new WeakMap();
+  let frame = 0;
+
+  const between = (value, low, high) => Math.max(low, Math.min(high, value));
+
+  /** All the rectangles and polygons of a part of the track, whatever way the game stores them. */
+  function shapesOf(part) {
+    const shapes = [];
+    const add = (shape) => {
+      if (!Array.isArray(shape) || shape.length === 0) return;
+      if (typeof shape[0] === "number") {
+        const [x, y, w, h] = shape;
+        if (shape.length >= 4) shapes.push({ left: x, top: y, right: x + w, bottom: y + h });
+      } else if (typeof shape[0]?.[0] === "number" && shape[0].length === 2 && shape.length > 2) {
+        const xs = shape.map((point) => point[0]);
+        const ys = shape.map((point) => point[1]);
+        shapes.push({
+          points: shape,
+          left: Math.min(...xs),
+          top: Math.min(...ys),
+          right: Math.max(...xs),
+          bottom: Math.max(...ys),
+        });
+      } else add(shape[0]);
+    };
+    const walk = (value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return;
+      if (value.rectangle || value.polygon) {
+        for (const shape of [...(value.rectangle ?? []), ...(value.polygon ?? [])]) add(shape);
+      } else Object.values(value).forEach(walk);
+    };
+    walk(part);
+    return shapes;
+  }
+
+  function inPolygon(x, y, points) {
+    let inside = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const [xi, yi] = points[i];
+      const [xj, yj] = points[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  const isIn = (shapes, x, y, gap) =>
+    shapes.some(
+      ({ left, top, right, bottom, points }) =>
+        x > left - gap &&
+        x < right + gap &&
+        y > top - gap &&
+        y < bottom + gap &&
+        (!points ||
+          inPolygon(x, y, points) ||
+          (gap > 0 &&
+            (inPolygon(x + gap, y, points) ||
+              inPolygon(x - gap, y, points) ||
+              inPolygon(x, y + gap, points) ||
+              inPolygon(x, y - gap, points))))
+    );
+
+  function roadOf(track) {
+    if (roads.has(track)) return roads.get(track);
+    const grass = shapesOf(track.horspistes);
+    const walls = [...shapesOf(track.collision), ...shapesOf(track.trous)];
+    // Jumps, boosts and the like: a CPU must not miss the ones on its line
+    const zones = ["sauts", "accelerateurs", "cannons", "teleports", "rails", "flows", "spinners"]
+      .map((part) => shapesOf(track[part]))
+      .filter((shapes) => shapes.length > 0);
+    const decor = Object.values(track.decor ?? {})
+      .flat()
+      .filter((item) => typeof item?.[0] === "number");
+    const nearDecor = (x, y, gap) =>
+      decor.some((item) => Math.abs(item[0] - x) < gap && Math.abs(item[1] - y) < gap);
+    const checked = new Map();
+    const isBlocked = (x, y) => {
+      const column = Math.round(x / 3);
+      const row = Math.round(y / 3);
+      const key = column * 4096 + row;
+      if (!checked.has(key)) {
+        const [cx, cy] = [column * 3, row * 3];
+        checked.set(key, isIn(walls, cx, cy, 4) || isIn(grass, cx, cy, 6) || nearDecor(cx, cy, 9));
+      }
+      return checked.get(key);
+    };
+    const road = {
+      grass,
+      walls,
+      nearDecor,
+      zonesAt: (x, y) =>
+        zones.reduce((found, shapes, i) => (isIn(shapes, x, y, 0) ? found | (1 << i) : found), 0),
+      isClear(x, y, toX, toY) {
+        const steps = Math.ceil(Math.hypot(toX - x, toY - y) / 4);
+        for (let i = 2; i <= steps; i++) {
+          if (isBlocked(x + ((toX - x) * i) / steps, y + ((toY - y) * i) / steps)) return false;
+        }
+        return true;
+      },
+      isOpen(x, y, toX, toY) {
+        const steps = Math.ceil(Math.hypot(toX - x, toY - y) / 4);
+        for (let i = 2; i <= steps; i++) {
+          if (isIn(walls, x + ((toX - x) * i) / steps, y + ((toY - y) * i) / steps, 3)) return false;
+        }
+        return true;
+      },
+      boxes: track.arme ?? [],
+      claims: new Map(),
+      lines: new Map(),
+    };
+    roads.set(track, road);
+    return road;
+  }
+
+  /** One of the track's lines, how far a CPU can drive from it, and the boxes along it. */
+  function lineOf(track, points) {
+    const road = roadOf(track);
+    if (road.lines.has(points)) return road.lines.get(points);
+    const count = points.length;
+    const parts = points.map(([x, y], i) => {
+      const [nextX, nextY] = points[(i + 1) % count];
+      const length = Math.hypot(nextX - x, nextY - y) || 1;
+      return { x, y, dx: (nextX - x) / length, dy: (nextY - y) / length, length };
+    });
+    const sides = parts.map((part, i) => {
+      const before = parts[(i + count - 1) % count];
+      const x = before.dy + part.dy;
+      const y = -before.dx - part.dx;
+      const size = x * x + y * y;
+      const scale = size > 0.9 ? 2 / size : 1;
+      return [x * scale, y * scale];
+    });
+    const at = (i, offset) => [
+      points[i][0] + offset * sides[i][0],
+      points[i][1] + offset * sides[i][1],
+    ];
+
+    const partLimits = parts.map((part, i) => {
+      const next = (i + 1) % count;
+      const steps = Math.max(1, Math.ceil(part.length / 6));
+      const along = (offset, step) => {
+        const [x, y] = at(i, offset);
+        const [toX, toY] = at(next, offset);
+        return [x + ((toX - x) * step) / steps, y + ((toY - y) * step) / steps];
+      };
+      const zones = [];
+      let inGrass = false;
+      for (let step = 0; step <= steps; step++) {
+        const [x, y] = along(0, step);
+        if (isIn(road.walls, x, y, 0)) return [0, 0];
+        zones.push(road.zonesAt(x, y));
+        if (!zones[step] && isIn(road.grass, x, y, 0)) inGrass = true;
+      }
+      const isFree = (offset) => {
+        for (let step = 0; step <= steps; step++) {
+          const [x, y] = along(offset, step);
+          if (road.zonesAt(x, y) !== zones[step] || isIn(road.walls, x, y, WALL_GAP)) return false;
+          if (!zones[step] && isIn(road.grass, x, y, GRASS_GAP)) return false;
+          if (road.nearDecor(x, y, DECOR_GAP)) return false;
+        }
+        return true;
+      };
+      let middle = 0;
+      if (inGrass) {
+        // The line itself touches the grass here. Without a way around it, it's part of the track.
+        for (let offset = LANE_STEP; offset <= LANE_WIDTH && !middle; offset += LANE_STEP) {
+          if (isFree(offset)) middle = offset;
+          else if (isFree(-offset)) middle = -offset;
+        }
+        if (!middle) return [0, 0];
+      }
+      let low = middle;
+      let high = middle;
+      while (high + LANE_STEP <= LANE_WIDTH && isFree(high + LANE_STEP)) high += LANE_STEP;
+      while (low - LANE_STEP >= -LANE_WIDTH && isFree(low - LANE_STEP)) low -= LANE_STEP;
+      return [low, high];
+    });
+    const limits = partLimits.map(([low, high], i) => {
+      const [lowBefore, highBefore] = partLimits[(i + count - 1) % count];
+      const both = [Math.max(low, lowBefore), Math.min(high, highBefore)];
+      if (both[0] > both[1]) return [0, 0];
+      const before = parts[(i + count - 1) % count];
+      if (before.dx * parts[i].dx + before.dy * parts[i].dy > 0.85) return both;
+      // In a sharp corner, a CPU needs some road after the point to finish its turn
+      const hasRoom = (offset) => {
+        const [x, y] = at(i, offset);
+        const end = [x + before.dx * CORNER_ROOM, y + before.dy * CORNER_ROOM];
+        return !isIn(road.walls, ...end, 0) && !isIn(road.grass, ...end, 0);
+      };
+      while (both[1] > Math.max(0, both[0]) && !hasRoom(both[1])) both[1] -= LANE_STEP;
+      while (both[0] < Math.min(0, both[1]) && !hasRoom(both[0])) both[0] += LANE_STEP;
+      return both;
+    });
+
+    const boxes = parts.map(() => []);
+    for (const box of road.boxes) {
+      let best = null;
+      parts.forEach((part, i) => {
+        const x = box[0] - part.x;
+        const y = box[1] - part.y;
+        const done = (x * part.dx + y * part.dy) / part.length;
+        const side = x * part.dy - y * part.dx;
+        if (done < 0 || done > 1 || Math.abs(side) > 40) return;
+        if (!best || Math.abs(side) < Math.abs(best.side)) {
+          best = { box, part: i, side, left: (1 - done) * part.length };
+        }
+      });
+      if (best) boxes[best.part].push(best);
+    }
+    const line = { count, parts, limits, at, boxes };
+    road.lines.set(points, line);
+    return line;
+  }
+
+  /** Changes the way of a kart. Gives what to do in every frame. */
+  function giveLane(kart, isBill, allKarts) {
+    let points = kart.aipoints;
+    let shift = kart.randShift;
+    let way = null;
+    let last = null;
+    let lane = 0;
+    let laneLeft = 0;
+    let detour = null;
+    let claimed = null;
+    let aim = null;
+    let ticks = 0;
+
+    const put = (i, offset) => {
+      const [low, high] = way.line.limits[i];
+      way.offsets[i] = between(offset, low, high);
+      way.points[i] = way.line.at(i, way.offsets[i]);
+    };
+    const laneAt = (i) => {
+      const [low, high] = way.line.limits[i];
+      const offset =
+        lane > 0
+          ? lane * Math.max(0, high) + Math.max(0, low)
+          : -lane * Math.min(0, low) + Math.min(0, high);
+      if (kart.arme) return offset;
+      // Without an item, not wider than the boxes just before or after this point
+      const { boxes, count } = way.line;
+      const sides = [...boxes[(i + count - 1) % count], ...boxes[i]].map(({ side }) => side);
+      return sides.length > 0 ? between(offset, Math.min(...sides), Math.max(...sides)) : offset;
+    };
+
+    function follow(next) {
+      points = next;
+      way = detour = last = null;
+      if (!Array.isArray(next) || next.length < 3) return;
+      const track = tracks.findLast((one) => one.arme && one.aipoints?.includes(next));
+      if (!track || track.sections) return;
+      const line = lineOf(track, next);
+      way = {
+        road: roadOf(track),
+        line,
+        points: next.map((point) => [...point]),
+        offsets: next.map(() => 0),
+      };
+      if (isBill) return;
+      lane = Math.random() * 2 - 1;
+      laneLeft = 2;
+      for (let i = 0; i < line.count; i++) put(i, laneAt(i));
+    }
+
+    function claim(box, arrival) {
+      const { claims } = way.road;
+      if (claimed && claimed !== box) claims.get(claimed)?.delete(kart.id);
+      claimed = box;
+      if (!claims.has(box)) claims.set(box, new Map());
+      claims.get(box).set(kart.id, arrival);
+    }
+
+    const isTaken = (box, arrival) =>
+      (!box[2].active && arrival - frame < 14) ||
+      [...(way.road.claims.get(box) ?? [])].some(
+        ([id, other]) =>
+          id !== kart.id &&
+          other > frame - BOX_BACK &&
+          other > arrival - BOX_BACK &&
+          other < arrival + 3
+      );
+
+    const skipsShortcut = (from, to) => {
+      if (!kart.aishortcuts) return false;
+      for (let i = from; i !== to; i = (i + 1) % way.line.count) {
+        if (kart.aishortcuts[i]) return true;
+      }
+      return false;
+    };
+
+    /** The point of the line to head for after a box. */
+    const pointAfter = ({ part, left }) => (part + (left < 30 ? 2 : 1)) % way.line.count;
+
+    /** Whether the kart can drive through this place and on to a point without leaving the road. */
+    function isGoodWay(x, y, to) {
+      const { road } = way;
+      const [toX, toY] = way.points[to];
+      const [dx, dy] = [x - kart.x, y - kart.y];
+      const [nextX, nextY] = [toX - x, toY - y];
+      const distance = Math.hypot(dx, dy) || 1;
+      const turn = (dx * nextX + dy * nextY) / distance / (Math.hypot(nextX, nextY) || 1);
+      return (
+        turn >= 0.77 &&
+        road.isClear(kart.x, kart.y, x, y) &&
+        road.isClear(x, y, toX, toY) &&
+        // Room for the turn
+        road.isClear(x, y, x + (dx / distance) * 30, y + (dy / distance) * 30)
+      );
+    }
+
+    function driveThrough(x, y, to, box) {
+      const distance = Math.hypot(x - kart.x, y - kart.y) || 1;
+      const dx = (x - kart.x) / distance;
+      const dy = (y - kart.y) / distance;
+      detour = { x, y, dx, dy, to, box, ticks: 0 };
+      way.points[(to + way.line.count - 1) % way.line.count] = [kart.x, kart.y];
+      // Further than the box, as the game heads for the next point a bit before each one
+      way.points[to] = [x + dx * 60, y + dy * 60];
+      kart.aipoint = last = to;
+      kart.nextAiStop = undefined;
+      kart.lastAItime = 0;
+    }
+
+    function endDetour(there) {
+      const { to } = detour;
+      const before = (to + way.line.count - 1) % way.line.count;
+      if (there) way.points[before] = [kart.x, kart.y];
+      put(to, way.offsets[to]);
+      kart.nextAiStop = undefined;
+      detour = null;
+      way.changed?.();
+      way.changed = () => put(before, way.offsets[before]);
+    }
+
+    function inDetour() {
+      const { x, y, dx, dy, to, box } = detour;
+      detour.ticks++;
+      if (kart.aipoint !== to || kart.billball || detour.ticks > 60) return endDetour(false);
+      const left = (x - kart.x) * dx + (y - kart.y) * dy;
+      if (left < 4 || (box && kart.arme)) return endDetour(true);
+      if (box && !box[2].active && left > 25 && left < 60 && detour.ticks % 4 === 0) {
+        endDetour(true);
+        aimForBox();
+      }
+    }
+
+    function aimForBox() {
+      const { line } = way;
+      const heading = (kart.rotation * Math.PI) / 180;
+      const [headX, headY] = [Math.sin(heading), Math.cos(heading)];
+      let best = null;
+      let far = 0;
+      for (let ahead = -1; ahead < 4 && far < 190; ahead++) {
+        const part = (kart.aipoint + ahead + line.count) % line.count;
+        for (const found of line.boxes[part]) {
+          const { box, side } = found;
+          const [dx, dy] = [box[0] - kart.x, box[1] - kart.y];
+          const distance = Math.hypot(dx, dy);
+          if (distance < 22 || distance > 170 || (dx * headX + dy * headY) / distance < 0.8) continue;
+          const arrival = frame + distance / CPU_SPEED;
+          const cost =
+            (isTaken(box, arrival) ? 70 : 0) +
+            distance * 0.4 +
+            Math.abs(dx * headY - dy * headX) +
+            Math.abs(side - way.offsets[(part + 1) % line.count]) * 0.3;
+          const to = pointAfter(found);
+          if (best && cost >= best.cost) continue;
+          if (skipsShortcut(kart.aipoint, to) || !isGoodWay(box[0], box[1], to)) continue;
+          best = { cost, box, to, arrival };
+        }
+        if (ahead >= 0) far += line.parts[part].length;
+      }
+      if (!best) return;
+      claim(best.box, best.arrival);
+      driveThrough(best.box[0], best.box[1], best.to, best.box);
+    }
+
+    /** A CPU with an item leaves the boxes to the others. */
+    function avoidBoxes() {
+      const { line } = way;
+      const to = kart.aipoint;
+      const heading = (kart.rotation * Math.PI) / 180;
+      const near = [(to + line.count - 1) % line.count, to]
+        .flatMap((part) => line.boxes[part])
+        .map((found) => {
+          const [dx, dy] = [found.box[0] - kart.x, found.box[1] - kart.y];
+          const distance = Math.hypot(dx, dy);
+          const front = (dx * Math.sin(heading) + dy * Math.cos(heading)) / distance;
+          return { ...found, distance, front };
+        })
+        .filter(({ distance, front }) => distance > 24 && distance < 120 && front > 0.8)
+        .sort((a, b) => a.distance - b.distance);
+      const gap = (x, y, box) => {
+        const [dx, dy] = [x - kart.x, y - kart.y];
+        const cross = (box[0] - kart.x) * dy - (box[1] - kart.y) * dx;
+        return Math.abs(cross) / (Math.hypot(dx, dy) || 1);
+      };
+      const [toX, toY] = way.points[to];
+      const reach = Math.hypot(toX - kart.x, toY - kart.y) + 10;
+      const inTheWay = near.find((one) => one.distance < reach && gap(toX, toY, one.box) < 9);
+      if (!inTheWay) return;
+      const after = pointAfter(inTheWay);
+      if (kart.aishortcuts && after !== to) return;
+      const { dx, dy } = line.parts[inTheWay.part];
+      for (const offset of [12, -12, 16, -16, 20, -20, 24, -24, 28, -28, 32, -32, 36, -36, 40, -40]) {
+        const x = inTheWay.box[0] + offset * dy;
+        const y = inTheWay.box[1] - offset * dx;
+        if (near.some((one) => gap(x, y, one.box) < 10) || !isGoodWay(x, y, after)) continue;
+        return driveThrough(x, y, after, null);
+      }
+    }
+
+    /**
+     * After a hit, there can be a wall between a CPU and its next point. The game then lets it
+     * drive along the wall for up to 17 seconds, then picks the closest point. This sends it back
+     * to the closest part of its line much sooner. Only a CPU without any way back can get a
+     * point further along, like the game would do.
+     */
+    function findWayBack() {
+      const { aipoint } = kart;
+      if (kart.cannon || kart.tourne || kart.tombe || kart.billball || kart.aishortcut != null) {
+        aim = null;
+        return;
+      }
+      const [x, y] = way.points[aipoint];
+      const distance = Math.hypot(x - kart.x, y - kart.y);
+      // The point also moves when a detour starts or ends
+      if (aim?.x !== x || aim.y !== y || distance < aim.distance - 2) {
+        aim = { x, y, distance, ticks: 0 };
+        return;
+      }
+      if (++aim.ticks % LOST_AFTER !== 0) return;
+      const { count, parts } = way.line;
+      const closest = (from, to, reach) => {
+        let best = null;
+        for (let i = from; i <= to; i++) {
+          const point = (aipoint + count + i) % count;
+          const part = parts[(point + count - 1) % count];
+          const [dx, dy] = [kart.x - part.x, kart.y - part.y];
+          const done = between(dx * part.dx + dy * part.dy, 0, part.length);
+          const away = Math.hypot(dx - done * part.dx, dy - done * part.dy);
+          if (away > reach || (best && away >= best.away)) continue;
+          const [toX, toY] = way.points[point];
+          if (way.road.isOpen(kart.x, kart.y, toX, toY)) best = { to: point, away };
+        }
+        return best;
+      };
+      const half = Math.floor(count / 2);
+      const best = closest(-Math.min(12, half), 0, Infinity) ?? closest(1, half, 40);
+      if (!best || best.to === aipoint) return;
+      if (detour) endDetour(false);
+      kart.aipoint = best.to;
+      kart.nextAiStop = undefined;
+      kart.lastAItime = 0;
+      aim = null;
+    }
+
+    function drive() {
+      if (!way || kart.aipoint == null || kart.aipoint >= way.line.count) return;
+      ticks++;
+      findWayBack();
+      if (kart.cannon || kart.tourne) {
+        if (detour) endDetour(false);
+        return;
+      }
+      if (detour) return inDetour();
+      const isNew = kart.aipoint !== last;
+      if (kart.aishortcut != null || kart.billball || (!isNew && ticks % 4 !== 0)) return;
+      if (isNew) {
+        last = kart.aipoint;
+        if (--laneLeft <= 0) {
+          lane = Math.random() * 2 - 1;
+          laneLeft = 2 + Math.floor(Math.random() * 3);
+        }
+        for (const ahead of [1, 2]) {
+          const i = (last + ahead) % way.line.count;
+          put(i, laneAt(i));
+        }
+      }
+      if (kart.arme) avoidBoxes();
+      else aimForBox();
+    }
+
+    /** Takes the side of the road with the fewest karts. */
+    function steerBill() {
+      if (!way || kart.aipoint == null || kart.aipoint >= way.line.count) return;
+      let { x: fromX, y: fromY } = kart;
+      const others = allKarts()
+        .filter((other) => other !== kart && !other.loose)
+        .map((other) => ({ other, distance: Math.hypot(other.x - kart.x, other.y - kart.y) }))
+        .filter(({ distance }) => distance < 320)
+        .map(({ other, distance }) => {
+          const speed = other.speed || 0;
+          const later = (speed * distance) / Math.max(4, BILL_SPEED - speed);
+          const heading = (other.rotation * Math.PI) / 180;
+          const weight = 1 + 60 / (distance + 20);
+          return [
+            { x: other.x, y: other.y, weight: weight * 0.3 },
+            {
+              x: other.x + Math.sin(heading) * later,
+              y: other.y + Math.cos(heading) * later,
+              weight,
+            },
+          ];
+        })
+        .flat();
+      for (const ahead of [0, 1]) {
+        const i = (kart.aipoint + ahead) % way.line.count;
+        const [low, high] = way.line.limits[i];
+        let best = null;
+        for (let offset = low; offset <= high; offset += LANE_STEP) {
+          const [x, y] = way.line.at(i, offset);
+          const [dx, dy] = [x - fromX, y - fromY];
+          const length = Math.hypot(dx, dy) || 1;
+          let cost = Math.abs(offset - way.offsets[i]) * 0.05;
+          for (const other of others) {
+            const [otherX, otherY] = [other.x - fromX, other.y - fromY];
+            const done = (otherX * dx + otherY * dy) / length;
+            if (done < -5 || done > length + 20) continue;
+            const gap = Math.abs(otherX * dy - otherY * dx) / length;
+            if (gap < 15) cost += (15 - gap) * other.weight;
+          }
+          if (!best || cost < best.cost) best = { cost, offset };
+        }
+        put(i, best.offset);
+        [fromX, fromY] = way.points[i];
+      }
+    }
+
+    /** Without its own way, the kart follows the game's line. */
+    const safely = (action) => {
+      try {
+        action();
+      } catch {
+        way = detour = null;
+      }
+    };
+
+    let billLeft = 0;
+    Object.defineProperties(kart, {
+      aipoints: {
+        enumerable: true,
+        configurable: true,
+        get() {
+          // The Bill of a human asks for its line in every frame
+          if (isBill && kart.billball && kart.billball !== billLeft) {
+            billLeft = kart.billball;
+            safely(steerBill);
+          }
+          return way ? way.points : points;
+        },
+        set: (value) => safely(() => follow(value)),
+      },
+      // The game moves each CPU a bit to the side at random. Their own lanes do that already,
+      // except where the road is too narrow for them.
+      randShift: {
+        enumerable: true,
+        configurable: true,
+        get: () => {
+          if (!way || !shift) return shift;
+          const [low, high] = way.line.limits[kart.aipoint] ?? [0, 0];
+          return detour || high - low >= 10 ? shift * 0.3 : shift;
+        },
+        set: (value) => (shift = value),
+      },
+    });
+    safely(() => follow(points));
+    return () => safely(drive);
+  }
+
   function giveSkill(kart) {
     const humans = window.aPlaces.length - named.length;
     // The game lists the humans, then the CPUs from last to first
     const skill = kart.cpu && named[named.length - 1 - (kart.id - humans)]?.skill;
     if (!skill || window.isOnline || !inNamedRace()) return;
+    if (cpuKarts.has(kart.id)) cpuKarts.clear();
+    const drive = giveLane(kart, false);
+    const isFirst = cpuKarts.size === 0;
     const speed = skill * (1 + raceLuck(kart.id));
     let { maxspeed, difficulty } = kart;
     const most = difficulty === IMPOSSIBLE ? IMPOSSIBLE_CATCH_UP : CATCH_UP;
@@ -695,6 +1283,11 @@
         configurable: true,
         get: () => maxspeed,
         set: (value) => {
+          // Once per frame
+          if (value === kart.maxspeed0) {
+            if (isFirst) frame++;
+            drive();
+          }
           maxspeed = value === kart.maxspeed0 ? value * speed * (1 + catchUp(kart, most)) : value;
         },
       },
@@ -709,7 +1302,7 @@
     skillsUsed = true;
   }
 
-  /** The game keeps its karts to itself, but it sets some properties on them when a race starts. */
+  /** The game keeps its karts and tracks to itself, but it sets some properties when a race starts. */
   function onKart(property, found) {
     Object.defineProperty(Object.prototype, property, {
       configurable: true,
@@ -731,8 +1324,16 @@
   }
 
   onKart("distToFirstCache", giveSkill);
+  // The game sets this on a track each time it loads it
+  onKart("checkpointCoords", (track) => {
+    roads.delete(track);
+    tracks.push(track);
+    if (tracks.length > 8) tracks.shift();
+  });
   onKart("initialPlace", (kart) => {
-    if (!teams || window.isOnline || !inNamedRace()) return;
+    if (window.isOnline || !inNamedRace()) return;
+    if (!kart.cpu) giveLane(kart, true, () => [...cpuKarts.values()]);
+    if (!teams) return;
     if (karts.has(kart.id)) karts.clear();
     karts.set(kart.id, kart);
     if (kart.cpu) giveItemSense(kart);
