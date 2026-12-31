@@ -1674,7 +1674,11 @@
     return randomTrack(left.length > 0 && Math.random() < FAVORITE_CHANCE ? left : tracks);
   }
 
-  /** Shows the votes, then stops on the one that was drawn. A click skips the wait. */
+  // How long the votes can be read before the draw, and the drawn track after it
+  const READ_VOTES = 6000;
+  const READ_DRAWN = 3000;
+
+  /** Shows the votes, then stops on the one that was drawn. A click skips to the next part. */
   async function showVotes(ballots, drawn) {
     let skipped = false;
     const cards = ballots.map(({ voter, track, mine }) => {
@@ -1695,13 +1699,17 @@
       return card;
     });
     $("votes").replaceChildren(...cards);
-    $("result").textContent = "Drawing a track...";
-    $("vote").onclick = () => (skipped = true);
+    $("result").textContent = "Everyone has voted";
+    // The second click of a double click on the track must not skip anything
+    const shownAt = Date.now();
+    $("vote").onclick = () => (skipped = Date.now() - shownAt > 600);
     $("vote").hidden = host.hidden = false;
     const pause = async (ms) => {
       for (let left = ms; left > 0 && !skipped; left -= 50) await wait(Math.min(left, 50));
     };
-    await pause(900);
+    await pause(READ_VOTES);
+    skipped = false;
+    $("result").textContent = "Drawing a track...";
     let last = -1;
     for (let step = 0; step < 14 && !skipped; step++) {
       let next = Math.floor(Math.random() * (cards.length - 1));
@@ -1715,7 +1723,7 @@
     cards[drawn].classList.add("drawn");
     $("result").textContent = ballots[drawn].track.name;
     skipped = false;
-    await pause(1500);
+    await pause(READ_DRAWN);
     $("vote").hidden = true;
   }
 
