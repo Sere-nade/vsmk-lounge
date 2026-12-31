@@ -14,7 +14,7 @@ export type MkpcSettings = {
   stats: [number, number, number, number];
   /**
    * Speed of the CPUs compared to the difficulty's normal speed. Set so that the average CPU's
-   * lead in top speed over the human grows by 3 points per tier, from 10% in G to 52% in X.
+   * lead in top speed over the human grows by 3.4 points per tier, from 5% in G to 52% in X.
    */
   cpuSpeed: number;
 };
@@ -29,20 +29,20 @@ export type LineupTier = MkpcSettings & {
 
 export const LINEUP_TIERS: LineupTier[] = [
   { name: "X", low: "Diamond 1", high: "Grandmaster", inRandom: false, difficulty: "Impossible", stats: [5, 5, 5, 5], cpuSpeed: 1 },
-  { name: "S", low: "Pearl 2", high: "Grandmaster", inRandom: true, difficulty: "Impossible", stats: [7, 7, 7, 7], cpuSpeed: 1 },
-  { name: "A", low: "Pearl 1", high: "Grandmaster", inRandom: true, difficulty: "Impossible", stats: [9, 9, 9, 9], cpuSpeed: 1 },
-  { name: "AB", low: "Sapphire 2", high: "Pearl 1", inRandom: true, difficulty: "Impossible", stats: [12, 12, 12, 12], cpuSpeed: 1.012 },
-  { name: "B", low: "Sapphire 1", high: "Sapphire 2", inRandom: true, difficulty: "Extreme", stats: [0, 0, 0, 0], cpuSpeed: 1.035 },
-  { name: "BC", low: "Platinum 2", high: "Sapphire 1", inRandom: true, difficulty: "Extreme", stats: [1, 1, 1, 1], cpuSpeed: 1.025 },
-  { name: "C", low: "Platinum 1", high: "Platinum 2", inRandom: true, difficulty: "Extreme", stats: [2, 2, 2, 2], cpuSpeed: 1.014 },
-  { name: "CD", low: "Gold 2", high: "Platinum 1", inRandom: true, difficulty: "Extreme", stats: [3, 3, 3, 3], cpuSpeed: 1.003 },
-  { name: "D", low: "Gold 1", high: "Gold 2", inRandom: true, difficulty: "Extreme", stats: [4, 4, 4, 4], cpuSpeed: 0.992 },
-  { name: "DE", low: "Silver 2", high: "Gold 1", inRandom: true, difficulty: "Extreme", stats: [5, 5, 5, 5], cpuSpeed: 0.979 },
-  { name: "E", low: "Silver 1", high: "Silver 2", inRandom: true, difficulty: "Extreme", stats: [7, 7, 7, 7], cpuSpeed: 0.977 },
-  { name: "EF", low: "Bronze 2", high: "Silver 1", inRandom: true, difficulty: "Difficult", stats: [0, 0, 0, 0], cpuSpeed: 1.037 },
-  { name: "F", low: "Bronze 1", high: "Bronze 2", inRandom: true, difficulty: "Difficult", stats: [2, 2, 2, 2], cpuSpeed: 1.035 },
-  { name: "FG", low: "Iron 2", high: "Bronze 1", inRandom: true, difficulty: "Difficult", stats: [3, 3, 3, 3], cpuSpeed: 1.02 },
-  { name: "G", low: "Iron 1", high: "Iron 2", inRandom: true, difficulty: "Difficult", stats: [4, 4, 4, 4], cpuSpeed: 1.005 },
+  { name: "S", low: "Pearl 2", high: "Grandmaster", inRandom: true, difficulty: "Impossible", stats: [7, 7, 7, 7], cpuSpeed: 0.998 },
+  { name: "A", low: "Pearl 1", high: "Grandmaster", inRandom: true, difficulty: "Impossible", stats: [9, 9, 9, 9], cpuSpeed: 0.995 },
+  { name: "AB", low: "Sapphire 2", high: "Pearl 1", inRandom: true, difficulty: "Impossible", stats: [12, 12, 12, 12], cpuSpeed: 1.004 },
+  { name: "B", low: "Sapphire 1", high: "Sapphire 2", inRandom: true, difficulty: "Extreme", stats: [0, 0, 0, 0], cpuSpeed: 1.024 },
+  { name: "BC", low: "Platinum 2", high: "Sapphire 1", inRandom: true, difficulty: "Extreme", stats: [1, 1, 1, 1], cpuSpeed: 1.012 },
+  { name: "C", low: "Platinum 1", high: "Platinum 2", inRandom: true, difficulty: "Extreme", stats: [2, 2, 2, 2], cpuSpeed: 0.998 },
+  { name: "CD", low: "Gold 2", high: "Platinum 1", inRandom: true, difficulty: "Extreme", stats: [3, 3, 3, 3], cpuSpeed: 0.984 },
+  { name: "D", low: "Gold 1", high: "Gold 2", inRandom: true, difficulty: "Extreme", stats: [4, 4, 4, 4], cpuSpeed: 0.97 },
+  { name: "DE", low: "Silver 2", high: "Gold 1", inRandom: true, difficulty: "Extreme", stats: [5, 5, 5, 5], cpuSpeed: 0.954 },
+  { name: "E", low: "Silver 1", high: "Silver 2", inRandom: true, difficulty: "Extreme", stats: [7, 7, 7, 7], cpuSpeed: 0.948 },
+  { name: "EF", low: "Bronze 2", high: "Silver 1", inRandom: true, difficulty: "Difficult", stats: [0, 0, 0, 0], cpuSpeed: 1.003 },
+  { name: "F", low: "Bronze 1", high: "Bronze 2", inRandom: true, difficulty: "Difficult", stats: [2, 2, 2, 2], cpuSpeed: 0.997 },
+  { name: "FG", low: "Iron 2", high: "Bronze 1", inRandom: true, difficulty: "Difficult", stats: [3, 3, 3, 3], cpuSpeed: 0.978 },
+  { name: "G", low: "Iron 1", high: "Iron 2", inRandom: true, difficulty: "Difficult", stats: [4, 4, 4, 4], cpuSpeed: 0.959 },
 ];
 
 /** Chance (%) of each format when the mode is left on Random. */
