@@ -651,12 +651,15 @@
   }
 
   function giveItemSense(kart) {
-    let { roulette, roulette2, tourne } = kart;
+    let { roulette, roulette2, tourne, lastAItime } = kart;
     let step = 0;
+    let deciding = false;
     let waited = 0;
     let item = "";
     // Before a CPU uses an item, the game checks its roulette, its spin and its cannon in a row.
-    // Saying it's in a cannon at that moment makes it wait.
+    // Saying it's in a cannon at that moment makes it wait. At any other moment, the CPU would stop
+    // steering and drive straight on. So this only answers once per frame, after the game has
+    // chosen the CPU's way (it counts lastAItime there), and only if the CPU can use an item.
     Object.defineProperties(kart, {
       roulette: {
         enumerable: true,
@@ -676,11 +679,22 @@
         get: () => ((step = step === 1 ? 2 : 0), tourne),
         set: (value) => (tourne = value),
       },
+      lastAItime: {
+        enumerable: true,
+        configurable: true,
+        get: () => lastAItime,
+        set: (value) => {
+          lastAItime = value;
+          deciding = true;
+          step = 0;
+        },
+      },
     });
     Object.setPrototypeOf(kart, {
       get cannon() {
-        const asked = step === 2;
+        const asked = deciding && step === 2 && (roulette === 25 || Boolean(kart.using[0]));
         step = 0;
+        deciding = false;
         if (!asked) return undefined;
         try {
           const current = `${kart.arme} ${kart.using.length}`;
@@ -717,6 +731,13 @@
   const BILL_SPEED = 13;
   const BOX_BACK = 24; // Frames until a box can be taken again, and a bit more
   const LOST_AFTER = 15; // Frames without getting closer to the next point
+  const GRASS_SPEED = 2.4;
+  const BOOST_SPEED = 11;
+  const BOOST_LENGTH = 220; // How far one mushroom goes
+  const BOOSTS = { champi: 1, champiX2: 2, champiX3: 3, champior: 9, etoile: 9, megachampi: 9 };
+  const MOST_TURN = 9; // Degrees in one frame
+  const LOOK_AHEAD = 8; // Frames
+  const CORNER_SPEED = 3.5; // The least, when a CPU slows down for a corner
   const tracks = [];
   const roads = new WeakMap();
   let frame = 0;
@@ -803,9 +824,15 @@
       }
       return checked.get(key);
     };
+    const grassAt = new Map();
     const road = {
       grass,
       walls,
+      isGrass(x, y) {
+        const key = Math.round(x) * 4096 + Math.round(y);
+        if (!grassAt.has(key)) grassAt.set(key, isIn(grass, Math.round(x), Math.round(y), 0));
+        return grassAt.get(key);
+      },
       nearDecor,
       zonesAt: (x, y) =>
         zones.reduce((found, shapes, i) => (isIn(shapes, x, y, 0) ? found | (1 << i) : found), 0),
@@ -880,6 +907,7 @@
         return true;
       };
       let middle = 0;
+      part.inGrass = inGrass;
       if (inGrass) {
         // The line itself touches the grass here. Without a way around it, it's part of the track.
         for (let offset = LANE_STEP; offset <= LANE_WIDTH && !middle; offset += LANE_STEP) {
@@ -1174,9 +1202,120 @@
       aim = null;
     }
 
+    /** How far the kart can still go through the grass at full speed. */
+    function boostLeft() {
+      if (kart.protect) return Infinity;
+      const size = kart.size < 1 ? 0.6 : 1;
+      const items = kart.roulette === 25 ? (BOOSTS[kart.arme] ?? 0) : 0;
+      return (items * BOOST_LENGTH + (kart.champi || 0) * BOOST_SPEED) * size;
+    }
+
+    /** About how many frames the kart needs for a way that starts where it is. */
+    function timeFor(stops, boost) {
+      let time = 0;
+      let [x, y] = [kart.x, kart.y];
+      for (const [toX, toY] of stops) {
+        const steps = Math.ceil(Math.hypot(toX - x, toY - y) / 4);
+        const step = Math.hypot(toX - x, toY - y) / (steps || 1);
+        for (let i = 1; i <= steps; i++) {
+          const inGrass = way.road.isGrass(x + ((toX - x) * i) / steps, y + ((toY - y) * i) / steps);
+          if (inGrass) time += step / (boost > 0 ? BOOST_SPEED : GRASS_SPEED);
+          else time += step / CPU_SPEED;
+          boost -= step;
+        }
+        [x, y] = [toX, toY];
+      }
+      return time;
+    }
+
+    /**
+     * A CPU that gets hit in a shortcut, or that is too small for it, has no boost left for the
+     * grass. The game lets it crawl to the end. This sends it back to the road when that's faster.
+     */
+    function leaveShortcut() {
+      const shortcut = kart.aishortcuts?.[kart.aipoint];
+      if (!shortcut || kart.tourne || kart.cannon || kart.tombe || kart.z) return;
+      const boost = boostLeft();
+      if (boost === Infinity) return;
+      const { count } = way.line;
+      const [route, end] = shortcut;
+      const onward = timeFor([...route.slice(kart.aishortcut), way.points[end]], boost);
+      let best = null;
+      const length = (end - kart.aipoint + count) % count;
+      for (let i = 1; i <= length; i++) {
+        const to = (kart.aipoint + i) % count;
+        const from = way.points[(to + count - 1) % count];
+        const rest = [];
+        for (let j = i; j <= length; j++) rest.push(way.points[(kart.aipoint + j) % count]);
+        for (const done of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+          const x = from[0] + (way.points[to][0] - from[0]) * done;
+          const y = from[1] + (way.points[to][1] - from[1]) * done;
+          if (way.road.isGrass(x, y) || !way.road.isOpen(kart.x, kart.y, x, y)) continue;
+          const time = timeFor([[x, y], ...rest], 0);
+          if (!best || time < best.time) best = { x, y, to, time };
+        }
+      }
+      // A mushroom that is about to be used is worth more on the shortcut
+      if (!best || best.time > onward) return;
+      kart.aishortcut = undefined;
+      kart.randShift = undefined;
+      driveThrough(best.x, best.y, best.to, null);
+    }
+
+    /** A CPU that is already past its next point must not turn around for it. */
+    function skipPassed() {
+      const { count, parts } = way.line;
+      const to = kart.aipoint;
+      const part = parts[to];
+      const next = (to + 1) % count;
+      if (kart.aishortcuts?.[to] || way.points[to] === undefined) return;
+      const [dx, dy] = [kart.x - part.x, kart.y - part.y];
+      const done = dx * part.dx + dy * part.dy;
+      if (done < 4 || done > part.length || Math.abs(dx * part.dy - dy * part.dx) > 35) return;
+      const heading = (kart.rotation * Math.PI) / 180;
+      const [headX, headY] = [Math.sin(heading), Math.cos(heading)];
+      const [aimX, aimY] = [way.points[to][0] - kart.x, way.points[to][1] - kart.y];
+      if (aimX * headX + aimY * headY > 0) return;
+      if (!way.road.isOpen(kart.x, kart.y, ...way.points[next])) return;
+      kart.aipoint = next;
+      kart.nextAiStop = undefined;
+      kart.lastAItime = 0;
+    }
+
+    /** Slows a CPU down when it would run wide into the grass, like a player before a corner. */
+    function slowForCorner() {
+      const { count, parts } = way.line;
+      if (kart.z || kart.champi || kart.protect || !(kart.speed > CORNER_SPEED)) return;
+      let to = kart.aipoint;
+      const isPartOfTrack = (i) => parts[(i + count - 1) % count].inGrass;
+      if (isPartOfTrack(to) || way.road.isGrass(kart.x, kart.y)) return;
+      let { x, y, rotation } = kart;
+      const speed = Math.min(kart.speed, kart.maxspeed);
+      for (let i = 0; i < LOOK_AHEAD; i++) {
+        let [dx, dy] = [way.points[to][0] - x, way.points[to][1] - y];
+        if (Math.hypot(dx, dy) < speed * 2) {
+          to = (to + 1) % count;
+          if (isPartOfTrack(to)) return;
+          [dx, dy] = [way.points[to][0] - x, way.points[to][1] - y];
+        }
+        const turn = (((Math.atan2(dx, dy) * 180) / Math.PI - rotation) % 360 + 540) % 360 - 180;
+        rotation += between(turn, -MOST_TURN, MOST_TURN);
+        x += speed * Math.sin((rotation * Math.PI) / 180);
+        y += speed * Math.cos((rotation * Math.PI) / 180);
+        if (!way.road.isGrass(x, y)) continue;
+        kart.speed = Math.max(CORNER_SPEED, kart.speed - 2);
+        return;
+      }
+    }
+
     function drive() {
       if (!way || kart.aipoint == null || kart.aipoint >= way.line.count) return;
       ticks++;
+      if (kart.aishortcut != null) leaveShortcut();
+      else if (!detour && !kart.cannon && !kart.tourne && !kart.tombe && !kart.billball) {
+        skipPassed();
+        slowForCorner();
+      }
       findWayBack();
       if (kart.cannon || kart.tourne) {
         if (detour) endDetour(false);
