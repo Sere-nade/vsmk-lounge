@@ -16,8 +16,8 @@ import { selectSeasonForCategory } from "@/lib/season-categories";
 import { getSeasonRankTiers } from "@/lib/season-rank-tiers";
 import { createTrustedMogiFromPaste } from "@/lib/trusted-mogi-create";
 
-/** Time between two automatic events. */
-export const CPU_EVENT_MINUTES = 20;
+/** Choices for the time between two automatic events, in minutes. */
+export const CPU_EVENT_INTERVALS = [5, 10, 15, 20, 30, 60, 120, 240];
 
 const SETTINGS_ID = "cpu-events";
 const CHECK_EVERY_MS = 15_000;
@@ -32,6 +32,7 @@ export async function getCpuEventSettings() {
 
 export async function updateCpuEventSettings(data: {
   enabled?: boolean;
+  intervalMinutes?: number;
   peopleCheckedAt?: Date;
   lastError?: string | null;
 }) {
@@ -102,9 +103,9 @@ async function publishCpuEvent(peopleCheckedAt: Date, playedAt: Date): Promise<v
 
 /** Publishes an event if the last one is old enough. Does nothing while the switch is off. */
 export async function publishDueCpuEvent(now = new Date()): Promise<boolean> {
-  const { enabled, peopleCheckedAt, lastEventAt } = await getCpuEventSettings();
+  const { enabled, intervalMinutes, peopleCheckedAt, lastEventAt } = await getCpuEventSettings();
   if (!enabled || !peopleCheckedAt) return false;
-  if (lastEventAt && now.getTime() - lastEventAt.getTime() < CPU_EVENT_MINUTES * 60_000) {
+  if (lastEventAt && now.getTime() - lastEventAt.getTime() < intervalMinutes * 60_000) {
     return false;
   }
   // Only one server can take this turn, even if two run during an update of the site

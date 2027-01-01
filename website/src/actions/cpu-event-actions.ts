@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCpuEventSettings, updateCpuEventSettings } from "@/lib/cpu-events";
+import { CPU_EVENT_INTERVALS, getCpuEventSettings, updateCpuEventSettings } from "@/lib/cpu-events";
 import { isCurrentAdminOwner } from "@/lib/current-admin";
 import { prisma } from "@/lib/prisma";
 
@@ -49,6 +49,14 @@ export async function setCpuEventsAction(enabled: boolean): Promise<Result> {
     }
   }
   await updateCpuEventSettings({ enabled: Boolean(enabled), lastError: null });
+  revalidatePath("/admin/cpu-events");
+  return {};
+}
+
+export async function setCpuEventIntervalAction(minutes: number): Promise<Result> {
+  if (!(await isCurrentAdminOwner())) return UNAUTHORIZED;
+  if (!CPU_EVENT_INTERVALS.includes(minutes)) return { error: "Choose a time from the list." };
+  await updateCpuEventSettings({ intervalMinutes: minutes });
   revalidatePath("/admin/cpu-events");
   return {};
 }
