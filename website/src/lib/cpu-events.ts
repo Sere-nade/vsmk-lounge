@@ -19,6 +19,15 @@ import { createTrustedMogiFromPaste } from "@/lib/trusted-mogi-create";
 /** Choices for the time between two automatic events, in minutes. */
 export const CPU_EVENT_INTERVALS = [5, 10, 15, 20, 30, 60, 120, 240];
 
+/**
+ * How much of the rank gaps counts in the made-up scores. With all of it, the best CPUs keep
+ * winning and climb past 18000 MMR within months, and the worst drop further below 0. It counts
+ * more in the top tiers, so a few CPUs can stay around Master.
+ */
+const RANK_INFLUENCE = 0.15;
+const TOP_RANK_INFLUENCE = 0.65;
+const TOP_TIERS = ["S", "A"];
+
 const SETTINGS_ID = "cpu-events";
 const CHECK_EVERY_MS = 15_000;
 
@@ -62,7 +71,9 @@ function drawTable(players: LineupPlayer[], ranks: RankTier[]): RandomTable {
   // Some tiers can run out of CPUs as their MMR changes, so try others
   for (let attempt = 1; ; attempt++) {
     try {
-      return randomTable(randomTier(), randomFormat(), players, ranks, "MK8DX");
+      const tier = randomTier();
+      const influence = TOP_TIERS.includes(tier) ? TOP_RANK_INFLUENCE : RANK_INFLUENCE;
+      return randomTable(tier, randomFormat(), players, ranks, "MK8DX", influence);
     } catch (error) {
       if (!(error instanceof LineupError) || attempt >= 50) throw error;
     }

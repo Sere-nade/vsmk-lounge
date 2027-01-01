@@ -131,17 +131,27 @@ export type RandomTable = {
   system: PointSystem;
 };
 
-/** A whole event played by 12 CPUs of a tier, results included. */
+/**
+ * A whole event played by 12 CPUs of a tier, results included.
+ * `rankInfluence` is how much of the rank gaps in the room counts in the scores: 1 is all of it,
+ * 0 leaves only luck.
+ */
 export function randomTable(
   tier: string,
   format: MogiFormat,
   players: LineupPlayer[],
   ranks: RankTier[],
-  system: PointSystem
+  system: PointSystem,
+  rankInfluence = 1
 ): RandomTable {
   const lineup = drawLineup(tier, format, [], players, ranks);
   const entries = lineup.teams.flat();
-  const gps = Array.from({ length: GP_COUNT }, () => randomGpPoints(entries, ranks, system));
+  const average = entries.reduce((sum, entry) => sum + (entry.mmr ?? 0), 0) / entries.length;
+  const scored = entries.map((entry) => ({
+    ...entry,
+    mmr: entry.mmr === null ? null : average + rankInfluence * (entry.mmr - average),
+  }));
+  const gps = Array.from({ length: GP_COUNT }, () => randomGpPoints(scored, ranks, system));
   return { lineup, gps, system };
 }
 
