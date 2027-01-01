@@ -73,6 +73,8 @@ model Player {
 model CpuEventSettings {
   id              String    @id
   enabled         Boolean   @default(false)
+  /// Time between two events
+  intervalMinutes Int       @default(20)
   /// When the owner last checked who is a real person
   peopleCheckedAt DateTime?
   lastEventAt     DateTime?

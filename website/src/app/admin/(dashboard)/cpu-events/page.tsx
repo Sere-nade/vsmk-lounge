@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { format as formatDate } from "date-fns";
+import { CpuEventInterval } from "@/components/admin/cpu-event-interval";
 import { CpuEventSwitch } from "@/components/admin/cpu-event-switch";
 import { RealPeopleForm } from "@/components/admin/real-people-form";
-import { CPU_EVENT_MINUTES, getCpuEventSettings } from "@/lib/cpu-events";
+import { CPU_EVENT_INTERVALS, getCpuEventSettings } from "@/lib/cpu-events";
 import { isCurrentAdminOwner } from "@/lib/current-admin";
 import { prisma } from "@/lib/prisma";
 
@@ -33,12 +34,13 @@ export default async function CpuEventsPage() {
       <div>
         <h1 className="text-2xl font-bold">CPU events</h1>
         <p className="mt-1 text-sm text-zinc-500">
-          Publishes a random event every {CPU_EVENT_MINUTES} minutes in the active RR season, with 12
-          CPUs of the same tier. Their MMR changes like in any other event.
+          Publishes random events in the active RR season, with 12 CPUs of the same tier. Their MMR
+          changes like in any other event.
         </p>
       </div>
       <section className="space-y-3">
         <CpuEventSwitch enabled={settings.enabled} />
+        <CpuEventInterval minutes={settings.intervalMinutes} choices={CPU_EVENT_INTERVALS} />
         <p className="text-sm text-zinc-500">
           {eventCount} published so far.{" "}
           {lastEvent && (
